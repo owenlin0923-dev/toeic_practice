@@ -20,7 +20,7 @@ const QUIZ_SHEET = "Quiz";
 const VALID_STATUSES = ["🔴 不熟", "🟡 模糊", "🟢 已熟"];
 
 // ⚠️ 請務必改成只有你知道的通關密碼（或改設於「指令碼屬性 → SYNC_TOKEN」）
-const FALLBACK_SYNC_TOKEN = "請改成你的自訂通關密碼";
+const FALLBACK_SYNC_TOKEN = "ame58610027";
 
 function getSyncToken_() {
   var prop = PropertiesService.getScriptProperties().getProperty("SYNC_TOKEN");
