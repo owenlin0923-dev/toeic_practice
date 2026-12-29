@@ -967,7 +967,7 @@ async function renderAudioStatusUI() {
     return;
   }
   if (!audioManifest) {
-    box.innerHTML = "<strong>尚未偵測到 edge-tts 音檔庫</strong>（找不到 <code>./audio/manifest.json</code>），目前自動退回瀏覽器系統語音。<br>請在電腦執行 <code>generate_pwa_audio.py</code> 並上傳 <code>audio/</code> 資料夾。";
+    box.innerHTML = "<strong>尚未偵測到 edge-tts 音檔庫</strong>（找不到 <code>./audio/manifest.json</code>），目前自動退回瀏覽器系統語音。<br>請在電腦執行 <code>generate_pwa_audio_v3.py</code> 並上傳 <code>audio/</code> 資料夾。";
     return;
   }
   const c = audioManifest.counts || {};
