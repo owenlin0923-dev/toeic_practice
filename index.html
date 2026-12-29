@@ -1,0 +1,2329 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>多益隨身練</title>
+<meta name="description" content="個人化多益單字卡、文法速查與測驗練習 PWA，支援離線練習與 Google Sheets 雙向同步。">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="多益隨身練">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-2: #0b1220;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --blue: #3b82f6;
+    --blue-dim: #1e3a8a;
+    --red: #ef4444;
+    --red-bg: #450a0a;
+    --yel: #f59e0b;
+    --yel-bg: #451a03;
+    --grn: #10b981;
+    --grn-bg: #022c22;
+    --nav-h: 64px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; min-height: 100%; }
+  body { padding-bottom: calc(var(--nav-h) + var(--safe-bot) + 28px); }
+  button, input, select, textarea { font-family: inherit; }
+  button { cursor: pointer; touch-action: manipulation; border: 1px solid transparent; border-radius: 10px; background: #334155; color: var(--text); font-size: 13px; padding: 7px 11px; line-height: 1.2; transition: opacity .15s, background .15s; }
+  button:active { opacity: .82; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: #2563eb; border-color: #60a5fa; color: #fff; font-weight: 600; }
+  button.success { background: #047857; border-color: #34d399; color: #ecfdf5; font-weight: 600; }
+  button.warn-btn { background: #b45309; border-color: #fbbf24; color: #fef3c7; font-weight: 600; }
+  button.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+  button.danger { background: #3f1d2e; border-color: #9f1239; color: #fecdd3; }
+  button.on { background: #2563eb; border-color: #60a5fa; color: #fff; font-weight: 600; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(15, 23, 42, .94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: calc(var(--safe-top) + 10px) 14px 10px;
+  }
+  .topbar-inner { max-width: 820px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-title { font-size: 16px; font-weight: 800; letter-spacing: .2px; white-space: nowrap; }
+  .pill { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #334155; color: #e2e8f0; white-space: nowrap; font-weight: 600; }
+  .pill.online { background: #064e3b; color: #a7f3d0; }
+  .pill.offline { background: #7c2d12; color: #fed7aa; }
+  .pill.syncing { background: #1e3a8a; color: #bfdbfe; }
+  .pill.dirty { background: #78350f; color: #fde68a; }
+  .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .top-actions button { padding: 6px 10px; font-size: 12px; }
+
+  .container { max-width: 820px; margin: 0 auto; padding: 12px 12px 0; }
+  .toast-bar {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(var(--nav-h) + var(--safe-bot) + 14px);
+    z-index: 80; max-width: calc(100vw - 24px);
+    padding: 9px 14px; border-radius: 999px;
+    background: #064e3b; border: 1px solid #10b981; color: #ecfdf5;
+    font-size: 12px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toast-bar.err { background: #7f1d1d; border-color: #f87171; color: #fee2e2; }
+  .toast-bar.show { display: block; }
+
+  .setup-banner {
+    background: linear-gradient(135deg, #1e3a8a, #0f172a);
+    border: 1px solid #3b82f6; border-radius: 14px; padding: 14px; margin-bottom: 12px;
+  }
+  .setup-banner h3 { margin: 0 0 6px; font-size: 15px; }
+  .setup-banner p { margin: 0 0 10px; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .toolbar { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; margin-bottom: 12px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .row + .row { margin-top: 8px; }
+  .search-input {
+    flex: 1; min-width: 140px; padding: 8px 11px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 13px;
+  }
+  select.ctrl-sel {
+    flex: 1; min-width: 112px; max-width: 100%; padding: 7px 9px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 12px;
+  }
+  .flt-btn { padding: 5px 9px; font-size: 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+  .flt-btn.on { background: #2563eb; border-color: #60a5fa; color: #fff; }
+  .flt-btn.red.on { background: #991b1b; border-color: #f87171; }
+  .flt-btn.yel.on { background: #92400e; border-color: #fbbf24; }
+  .flt-btn.grn.on { background: #065f46; border-color: #34d399; }
+  .count-note { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+  /* Vocab Cards */
+  .v-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 4px solid #475569; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+  }
+  .v-card.st-red { border-left-color: var(--red); }
+  .v-card.st-yel { border-left-color: var(--yel); }
+  .v-card.st-grn { border-left-color: var(--grn); }
+  .v-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .v-word-wrap { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .v-word { font-size: 21px; font-weight: 800; color: #fff; }
+  .v-meta { font-size: 12px; color: #93c5fd; font-weight: 600; }
+  .tag { font-size: 10px; padding: 2px 6px; border-radius: 999px; background: #0f172a; border: 1px solid #334155; color: #cbd5e1; white-space: nowrap; }
+  .tag.rule-id { background: #1e3a8a; border-color: #3b82f6; color: #dbeafe; font-family: ui-monospace, monospace; font-weight: 700; }
+  .tag.cue { background: #064e3b; border-color: #10b981; color: #a7f3d0; }
+  .tag.pending { background: #78350f; border-color: #f59e0b; color: #fef3c7; font-weight: 700; }
+  .v-actions { display: flex; gap: 5px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .v-actions button { padding: 5px 8px; font-size: 11px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
+  .status-group { display: flex; gap: 5px; margin-top: 8px; }
+  .st-btn { flex: 1; padding: 6px 4px; font-size: 12px; font-weight: 600; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); color: #cbd5e1; }
+  .st-btn.sel-red { background: #7f1d1d; border-color: #f87171; color: #fee2e2; }
+  .st-btn.sel-yel { background: #78350f; border-color: #fbbf24; color: #fef3c7; }
+  .st-btn.sel-grn { background: #064e3b; border-color: #34d399; color: #d1fae5; }
+  .v-zh { margin-top: 9px; font-size: 16px; font-weight: 700; color: #fcd34d; line-height: 1.4; }
+  .v-ex { margin-top: 6px; font-size: 13.5px; color: #e2e8f0; line-height: 1.5; }
+  .v-exzh { margin-top: 3px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .hide-zh .v-zh, .hide-zh .v-exzh { filter: blur(7px); user-select: none; cursor: pointer; }
+  .hide-zh .v-card.reveal .v-zh, .hide-zh .v-card.reveal .v-exzh { filter: none; }
+
+  /* Flashcard Mode */
+  .flash-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px 16px; text-align: center; min-height: 290px; display: flex; flex-direction: column; justify-content: space-between; }
+  .flash-card { flex: 1; display: flex; flex-direction: column; justify-content: center; cursor: pointer; padding: 12px 4px; }
+  .flash-word { font-size: 32px; font-weight: 800; color: #fff; word-break: break-word; }
+  .flash-meta { font-size: 15px; color: #93c5fd; margin-top: 8px; }
+  .flash-hint { font-size: 12px; color: var(--muted); margin-top: 16px; }
+  .flash-back { text-align: left; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border); }
+  .flash-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+
+  /* Grammar Cards */
+  .g-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 10px; overflow: hidden; }
+  .g-head { padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+  .g-head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .g-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .g-topic { font-size: 12px; color: #93c5fd; font-weight: 600; }
+  .g-rule { font-size: 15px; font-weight: 700; color: #f8fafc; line-height: 1.4; }
+  .g-chevron { font-size: 12px; color: var(--muted); }
+  .g-body { display: none; padding: 0 14px 12px; border-top: 1px solid #293548; }
+  .g-card.open .g-body { display: block; }
+  .g-sec { margin-top: 10px; }
+  .g-label { font-size: 11px; color: #64748b; font-weight: 700; margin-bottom: 3px; text-transform: uppercase; }
+  .g-val { font-size: 13.5px; color: #e2e8f0; line-height: 1.5; white-space: pre-wrap; }
+  .g-val.pattern { color: #fcd34d; font-weight: 600; }
+  .g-val.trap { color: #fdba74; }
+
+  /* Quiz */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .panel h3 { margin: 0 0 10px; font-size: 15px; }
+  .mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .mode-btn { padding: 10px 8px; text-align: left; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+  .mode-btn.on { background: #1e3a8a; border-color: #60a5fa; }
+  .mode-title { font-size: 13px; font-weight: 700; color: #fff; }
+  .mode-desc { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+  .q-progress { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .q-stem { font-size: 16px; line-height: 1.6; color: #fff; font-weight: 600; margin-bottom: 12px; white-space: pre-wrap; }
+  .opt-btn { width: 100%; text-align: left; padding: 11px 12px; margin-bottom: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 14px; line-height: 1.4; }
+  .opt-btn.correct { background: #064e3b; border-color: #10b981; color: #ecfdf5; }
+  .opt-btn.wrong { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+  .q-fb { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #0b1220; border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
+
+  /* Settings */
+  .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+  @media (min-width: 520px) { .stat-grid { grid-template-columns: repeat(4, 1fr); } }
+  .stat-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; text-align: center; }
+  .stat-num { font-size: 20px; font-weight: 800; color: #fff; }
+  .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: #cbd5e1; font-weight: 600; margin-bottom: 4px; }
+  .field input[type="text"], .field input[type="url"], .field input[type="password"], .field select, .field textarea {
+    width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 13px;
+  }
+  .field textarea { min-height: 68px; resize: vertical; line-height: 1.45; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #e2e8f0; margin: 8px 0; }
+  .hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+  .msg-line { font-size: 12px; margin-top: 8px; min-height: 18px; line-height: 1.45; color: #93c5fd; }
+  .msg-line.ok { color: #6ee7b7; }
+  .msg-line.err { color: #fca5a5; }
+  .empty { text-align: center; padding: 28px 14px; color: var(--muted); background: var(--surface); border: 1px dashed var(--border); border-radius: 14px; font-size: 13px; line-height: 1.5; }
+  .more-wrap { text-align: center; margin: 12px 0; }
+
+  /* Bottom Navigation */
+  .bottom-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    height: calc(var(--nav-h) + var(--safe-bot));
+    padding-bottom: var(--safe-bot);
+    background: rgba(15, 23, 42, .96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-around; align-items: stretch;
+  }
+  .nav-btn {
+    flex: 1; border: none; border-radius: 0; background: transparent;
+    color: var(--muted); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 600;
+  }
+  .nav-btn .ico { font-size: 19px; line-height: 1; }
+  .nav-btn.on { color: #60a5fa; background: transparent; }
+
+  /* Modal */
+  .modal-bg { display: none; position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.74); align-items: center; justify-content: center; padding: 14px; }
+  .modal-bg.open { display: flex; }
+  .modal { width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; background: var(--surface); border: 1px solid #475569; border-radius: 16px; padding: 16px; }
+  .modal h3 { margin: 0 0 8px; font-size: 16px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .dup-alert { margin: 8px 0; padding: 9px 11px; border-radius: 10px; background: #451a03; border: 1px solid #f59e0b; color: #fde68a; font-size: 12px; line-height: 1.45; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-title">多益隨身練</div>
+      <span id="syncPill" class="pill">未設定</span>
+    </div>
+    <div class="top-actions">
+      <button id="btnTopSync" class="primary" title="立即同步">🔄 同步</button>
+      <button id="btnTopCfg" class="ghost" title="設定">⚙️</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div id="setupBanner" class="setup-banner" style="display:none;">
+    <h3>👋 歡迎使用《多益隨身練》PWA</h3>
+    <p>首次使用請先到「設定」貼上你的 Apps Script <strong>Web App 網址（/exec）</strong> 與 <strong>通關密碼（SYNC_TOKEN）</strong>，即可直接同步《多益單字表》的 312+ 單字與 45+ 文法規則，支援離線練習與網頁內直接新增／編輯。</p>
+    <button id="btnBannerGoCfg" class="primary">前往設定連線</button>
+  </div>
+
+  <!-- TAB 1: VOCABULARY -->
+  <section id="viewVocab" class="view active">
+    <div class="toolbar">
+      <div class="row">
+        <input id="vSearch" class="search-input" type="search" placeholder="搜尋單字、中文、例句、音標…">
+        <button id="btnAddVocab" class="success">＋ 新增</button>
+      </div>
+      <div class="row">
+        <button class="flt-btn on" data-vflt="all">全部 <span id="vcAll">0</span></button>
+        <button class="flt-btn red" data-vflt="🔴 不熟">🔴 <span id="vcRed">0</span></button>
+        <button class="flt-btn yel" data-vflt="🟡 模糊">🟡 <span id="vcYel">0</span></button>
+        <button class="flt-btn grn" data-vflt="🟢 已熟">🟢 <span id="vcGrn">0</span></button>
+        <button class="flt-btn" data-vflt="pending">待同步 <span id="vcPen">0</span></button>
+      </div>
+      <div class="row">
+        <select id="vBatch" class="ctrl-sel"><option value="">全部來源批次</option></select>
+        <select id="vCat" class="ctrl-sel"><option value="">全部主題分類</option></select>
+      </div>
+      <div class="row">
+        <button id="btnHideZh" type="button">🙈 隱藏中文</button>
+        <button id="btnVocabMode" type="button">🃏 閃卡模式</button>
+        <span id="vCountNote" class="count-note"></span>
+      </div>
+    </div>
+    <div id="vList"></div>
+    <div id="vMoreWrap" class="more-wrap" style="display:none;">
+      <button id="btnVMore" class="ghost">載入更多單字</button>
+    </div>
+    <div id="vFlash" style="display:none;"></div>
+  </section>
+
+  <!-- TAB 2: GRAMMAR -->
+  <section id="viewGrammar" class="view">
+    <div class="toolbar">
+      <div class="row">
+        <input id="gSearch" class="search-input" type="search" placeholder="搜尋 規則ID、主題、關鍵字、陷阱、範例…">
+        <button id="btnAddGrammar" class="success">＋ 新增</button>
+      </div>
+      <div class="row" id="gUnitBar"></div>
+      <div class="row">
+        <button id="btnGExpandAll" type="button">展開全部</button>
+        <span id="gCountNote" class="count-note"></span>
+      </div>
+    </div>
+    <div id="gList"></div>
+  </section>
+
+  <!-- TAB 3: QUIZ -->
+  <section id="viewQuiz" class="view">
+    <div id="qSetup" class="panel">
+      <h3>🎯 選擇練習模式</h3>
+      <div class="mode-grid">
+        <button class="mode-btn on" data-qmode="cloze">
+          <div class="mode-title">單字克漏字</div>
+          <div class="mode-desc">用單字表例句自動挖空，模擬 Part 5</div>
+        </button>
+        <button class="mode-btn" data-qmode="en2zh">
+          <div class="mode-title">英中快選</div>
+          <div class="mode-desc">看單字聽發音，四選一中文解釋</div>
+        </button>
+        <button class="mode-btn" data-qmode="grammar">
+          <div class="mode-title">文法配對</div>
+          <div class="mode-desc">依句型或陷阱提示，選出對應規則</div>
+        </button>
+        <button class="mode-btn" data-qmode="wrong">
+          <div class="mode-title">錯題回顧 (<span id="qWrongCnt">0</span>)</div>
+          <div class="mode-desc">重練本機記錄答錯過的單字／文法</div>
+        </button>
+        <button id="btnModeSheetQuiz" class="mode-btn" data-qmode="sheet" style="display:none; grid-column: 1 / -1;">
+          <div class="mode-title">雲端自訂題庫（Quiz 分頁：<span id="qSheetCnt">0</span> 題）</div>
+          <div class="mode-desc">作答後可將錯誤次數同步寫回試算表 Quiz 分頁</div>
+        </button>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <select id="qScope" class="ctrl-sel">
+          <option value="weak">範圍：🔴 不熟 ＋ 🟡 模糊</option>
+          <option value="red">範圍：僅 🔴 不熟</option>
+          <option value="all">範圍：全部資料</option>
+        </select>
+        <select id="qCount" class="ctrl-sel" style="max-width:120px;">
+          <option value="5">5 題</option>
+          <option value="10" selected>10 題</option>
+          <option value="20">20 題</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button id="btnStartQuiz" class="primary" style="flex:1; padding:11px;">開始練習</button>
+      </div>
+      <div id="qSetupHint" class="hint" style="margin-top:8px;"></div>
+    </div>
+    <div id="qPlay" style="display:none;"></div>
+    <div id="qDone" style="display:none;"></div>
+  </section>
+
+  <!-- TAB 4: SETTINGS & SYNC -->
+  <section id="viewSettings" class="view">
+    <div class="panel">
+      <h3>📊 資料庫狀態</h3>
+      <div class="stat-grid">
+        <div class="stat-box"><div id="stVocab" class="stat-num">0</div><div class="stat-lbl">單字 (Vocabulary)</div></div>
+        <div class="stat-box"><div id="stGrammar" class="stat-num">0</div><div class="stat-lbl">文法 (Grammar)</div></div>
+        <div class="stat-box"><div id="stPending" class="stat-num">0</div><div class="stat-lbl">待同步項目</div></div>
+        <div class="stat-box"><div id="stVer" class="stat-num" style="font-size:14px; padding-top:4px;">—</div><div class="stat-lbl">資料庫版本</div></div>
+      </div>
+      <div id="stLastSync" class="hint">尚未同步。</div>
+      <div class="row" style="margin-top:10px;">
+        <button id="btnSyncNow" class="primary">☁️ 立即雙向同步</button>
+        <button id="btnForcePull">↓ 強制重抓全部</button>
+        <button id="btnViewQueue" class="ghost">檢視待送清單</button>
+      </div>
+      <div id="syncMsg" class="msg-line"></div>
+    </div>
+
+    <div class="panel">
+      <h3>🔗 Google Apps Script 連線設定</h3>
+      <div class="field">
+        <label for="cfgUrl">Web App 網址（結尾為 /exec）</label>
+        <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="cfgToken">通關密碼（SYNC_TOKEN）</label>
+        <input id="cfgToken" type="password" placeholder="輸入與 Code.gs 相同的密碼" autocomplete="off">
+      </div>
+      <label class="check-row"><input id="cfgShowToken" type="checkbox"> 顯示密碼</label>
+      <label class="check-row"><input id="cfgAutoSync" type="checkbox" checked> 有網路時自動同步變更（離線恢復連線自動補送）</label>
+      <div class="row">
+        <button id="btnSaveCfg" class="primary">儲存設定</button>
+        <button id="btnTestConn">測試連線</button>
+      </div>
+      <div id="cfgMsg" class="msg-line"></div>
+      <div class="hint">安全性提醒：網址與密碼只會保存在你這台裝置的瀏覽器本機儲存空間，不會寫死在網頁原始碼中。</div>
+    </div>
+
+    <div class="panel">
+      <h3>🔊 語音朗讀設定（Web Speech API）</h3>
+      <div class="field-row">
+        <div class="field">
+          <label for="cfgRate">朗讀語速</label>
+          <select id="cfgRate">
+            <option value="0.75">0.75x（慢速清晰）</option>
+            <option value="0.9">0.9x（推薦背字）</option>
+            <option value="1.0" selected>1.0x（標準）</option>
+            <option value="1.15">1.15x（聽力挑戰）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cfgVoice">英文語音</label>
+          <select id="cfgVoice"><option value="">自動挑選美式 (en-US)</option></select>
+        </div>
+      </div>
+      <button id="btnTestSpeech" type="button">🔊 試聽美式發音</button>
+      <div class="hint">網頁版使用瀏覽器內建語音（免下載數十 MB 音檔）。如需高品質 <code>edge-tts</code> 通勤音檔，仍可搭配原本的 Python 腳本輸出 MP3／LRC。</div>
+    </div>
+
+    <div class="panel">
+      <h3>💾 備份與本機匯入</h3>
+      <div class="row">
+        <button id="btnExportBackup">匯出備份 JSON</button>
+        <label style="display:inline-block;">
+          <input id="csvImportInput" type="file" accept=".csv" multiple style="display:none;">
+          <button id="btnTriggerCsv" type="button">匯入 CSV 離線預覽</button>
+        </label>
+        <button id="btnClearCache" class="danger">清除本機快取</button>
+      </div>
+      <div class="hint">iPhone 加入主畫面：用 <strong>Safari</strong> 開啟本站網址 → 點「分享」→「加入主畫面」，即可全螢幕啟動並支援離線快取。</div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav">
+  <button class="nav-btn on" data-tab="Vocab"><span class="ico">📘</span><span>單字</span></button>
+  <button class="nav-btn" data-tab="Grammar"><span class="ico">📐</span><span>文法</span></button>
+  <button class="nav-btn" data-tab="Quiz"><span class="ico">🎯</span><span>練習</span></button>
+  <button class="nav-btn" data-tab="Settings"><span class="ico">⚙️</span><span>設定</span></button>
+</nav>
+
+<div id="toast" class="toast-bar"></div>
+
+<!-- Add / Edit Vocab Modal -->
+<div id="vocabModal" class="modal-bg">
+  <div class="modal">
+    <h3 id="vmTitle">新增單字</h3>
+    <div id="vmDupAlert" class="dup-alert" style="display:none;"></div>
+    <div class="field-row">
+      <div class="field">
+        <label for="vmWord">單字 *</label>
+        <input id="vmWord" type="text" placeholder="例如：negotiate" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="vmPos">詞性 *</label>
+        <input id="vmPos" type="text" list="posOptions" placeholder="n. / v. / adj." autocomplete="off">
+        <datalist id="posOptions">
+          <option value="n."><option value="v."><option value="adj."><option value="adv.">
+          <option value="prep."><option value="conj."><option value="phr. v."><option value="n. / v.">
+        </datalist>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="vmIpa">US 音標</label>
+        <input id="vmIpa" type="text" placeholder="/nəˈɡoʊ.ʃi.eɪt/" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="vmStatus">熟悉度</label>
+        <select id="vmStatus">
+          <option value="🔴 不熟">🔴 不熟</option>
+          <option value="🟡 模糊">🟡 模糊</option>
+          <option value="🟢 已熟">🟢 已熟</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="vmCat">主題分類</label>
+        <input id="vmCat" type="text" list="catOptions" placeholder="商務營運">
+        <datalist id="catOptions"></datalist>
+      </div>
+      <div class="field">
+        <label for="vmBatch">來源批次</label>
+        <input id="vmBatch" type="text" list="batchOptions" placeholder="WEB-手動新增">
+        <datalist id="batchOptions"></datalist>
+      </div>
+    </div>
+    <div class="field">
+      <label for="vmZh">中文解釋 *</label>
+      <input id="vmZh" type="text" placeholder="例如：協商；談判">
+    </div>
+    <div class="field">
+      <label for="vmEx">英文例句</label>
+      <textarea id="vmEx" placeholder="例如：We need to negotiate better payment terms with the vendor."></textarea>
+    </div>
+    <div class="field">
+      <label for="vmExZh">例句翻譯</label>
+      <textarea id="vmExZh" placeholder="例如：我們需要與供應商協商更有利的付款條件。"></textarea>
+    </div>
+    <div id="vmMsg" class="msg-line"></div>
+    <div class="modal-actions">
+      <button id="vmSwitchEdit" class="warn-btn" type="button" style="display:none;">改為編輯既有列</button>
+      <button id="vmCancel" type="button">取消</button>
+      <button id="vmSave" class="primary" type="button">儲存並同步</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Grammar Modal -->
+<div id="grammarModal" class="modal-bg">
+  <div class="modal">
+    <h3 id="gmTitle">新增文法規則</h3>
+    <div class="field-row">
+      <div class="field">
+        <label for="gmRuleId">規則ID（系統固定）</label>
+        <input id="gmRuleId" type="text" readonly placeholder="自動產生（如 G04-01）">
+      </div>
+      <div class="field">
+        <label for="gmUnit">來源單元 *</label>
+        <input id="gmUnit" type="text" list="unitOptions" placeholder="Grammar 04">
+        <datalist id="unitOptions"></datalist>
+      </div>
+    </div>
+    <div class="field">
+      <label for="gmTopic">文法主題 *</label>
+      <input id="gmTopic" type="text" list="topicOptions" placeholder="例如：1. 倒裝句重點">
+      <datalist id="topicOptions"></datalist>
+    </div>
+    <div class="field">
+      <label for="gmRule">規則／關鍵字 *</label>
+      <input id="gmRule" type="text" placeholder="例如：否定副詞置句首倒裝">
+    </div>
+    <div class="field">
+      <label for="gmPattern">核心句型／對應時態</label>
+      <textarea id="gmPattern" placeholder="例如：Never / Seldom / Rarely + 助動詞 + S + V"></textarea>
+    </div>
+    <div class="field">
+      <label for="gmTrap">考點備註與陷阱提醒</label>
+      <textarea id="gmTrap" placeholder="寫下容易混淆的地方或秒殺判斷口訣"></textarea>
+    </div>
+    <div class="field">
+      <label for="gmExample">多益範例與解析</label>
+      <textarea id="gmExample" placeholder="English example sentence.（中文翻譯與解析）"></textarea>
+    </div>
+    <div id="gmMsg" class="msg-line"></div>
+    <div class="modal-actions">
+      <button id="gmCancel" type="button">取消</button>
+      <button id="gmSave" class="primary" type="button">儲存並同步</button>
+    </div>
+  </div>
+</div>
+
+<!-- Conflict Modal -->
+<div id="conflictModal" class="modal-bg">
+  <div class="modal">
+    <h3>⚠️ 熟悉度同步衝突</h3>
+    <p class="hint">以下單字在 Google 試算表的熟悉度與這台裝置原先的基準不同，系統尚未覆蓋：</p>
+    <div class="field"><textarea id="conflictText" readonly style="min-height:150px; font-family:ui-monospace,monospace; font-size:12px;"></textarea></div>
+    <div class="modal-actions">
+      <button id="cfUseSheet" type="button">採用試算表</button>
+      <button id="cfForceLocal" class="primary" type="button">以本機覆蓋</button>
+      <button id="cfClose" type="button">稍後</button>
+    </div>
+  </div>
+</div>
+
+<!-- Queue / Text Modal -->
+<div id="textModal" class="modal-bg">
+  <div class="modal">
+    <h3 id="tmTitle">待同步清單</h3>
+    <div class="field"><textarea id="tmBody" readonly style="min-height:220px; font-family:ui-monospace,monospace; font-size:12px;"></textarea></div>
+    <div class="modal-actions">
+      <button id="tmCopy" class="primary" type="button">複製內容</button>
+      <button id="tmClose" type="button">關閉</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+ * 常數與儲存鍵值（所有憑證僅存於裝置 localStorage，不寫死於網頁）
+ * ===================================================================== */
+const KEYS = {
+  CFG: "toeic_pwa_cfg_v1",
+  DB: "toeic_pwa_db_v1",
+  STATUS_Q: "toeic_pwa_status_queue_v1",
+  OPS_Q: "toeic_pwa_ops_queue_v1",
+  WRONG: "toeic_pwa_quiz_wrong_v1"
+};
+const VALID_STATUSES = ["🔴 不熟", "🟡 模糊", "🟢 已熟"];
+const STATUS_CLASS = { "🔴 不熟": "st-red", "🟡 模糊": "st-yel", "🟢 已熟": "st-grn" };
+const BTN_SEL_CLASS = { "🔴 不熟": "sel-red", "🟡 模糊": "sel-yel", "🟢 已熟": "sel-grn" };
+const SPOKEN_CUES = {
+  "address||n.": "the address",
+  "address||v.": "to address",
+  "update||n.": "an update",
+  "update||v.": "to update",
+  "graduate||n.": "a graduate",
+  "graduate||v.": "to graduate",
+  "delegate||n.": "a delegate",
+  "delegate||v.": "to delegate",
+  "excess||adj.": "excess baggage",
+  "excess||n.": "in excess",
+  "resume||n.": "a résumé",
+  "resume||v.": "to resume"
+};
+const PAGE_SIZE = 60;
+const SYNC_DEBOUNCE_MS = 1400;
+const FETCH_TIMEOUT_MS = 18000;
+
+/* =====================================================================
+ * 狀態管理
+ * ===================================================================== */
+let cfg = { url: "", token: "", autoSync: true, speechRate: 1.0, speechVoice: "" };
+let db = { vocab: [], grammar: [], quiz: [], version: "", vocabHash: "", grammarHash: "", syncedAt: "" };
+let statusQ = {};   // { [vocabKey]: { key, word, pos, oldStatus, newStatus, updatedAt } }
+let opsQ = [];      // [{ opId, type, mode, originalKey?, ruleId?, tempId?, item, createdAt }]
+let wrongLog = {};  // { [itemKey]: { kind, ref, wrongCount, lastAt } }
+
+let ui = {
+  tab: "Vocab",
+  vFilter: "all",
+  vBatch: "",
+  vCat: "",
+  vQuery: "",
+  hideZh: false,
+  vocabMode: "list", // list | flash
+  vLimit: PAGE_SIZE,
+  flashIdx: 0,
+  flashFlipped: false,
+  flashList: [],
+  gUnit: "",
+  gQuery: "",
+  gOpenAll: false,
+  gExpanded: new Set(),
+  quizMode: "cloze",
+  quizItems: [],
+  quizIdx: 0,
+  quizScore: 0,
+  quizAnswered: false,
+  quizMissed: [],
+  isSyncing: false,
+  syncTimer: null,
+  lastConflicts: [],
+  vmMode: "create",
+  vmOriginalKey: "",
+  vmDupKey: "",
+  gmMode: "create",
+  gmEditId: ""
+};
+
+/* =====================================================================
+ * 工具函式
+ * ===================================================================== */
+function $(id) { return document.getElementById(id); }
+
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function cleanLine(s) {
+  return String(s == null ? "" : s).replace(/[\r\n]+/g, " ").trim();
+}
+
+function primaryPos(posStr) {
+  const c = cleanLine(posStr).toLowerCase();
+  if (!c) return "";
+  return c.split(/[\/,；;\s]+/)[0];
+}
+
+function makeVocabKey(word, posStr) {
+  return cleanLine(word).toLowerCase() + "||" + primaryPos(posStr);
+}
+
+function readLS(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed == null ? fallback : parsed;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function writeLS(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+    return true;
+  } catch (e) {
+    showToast("本機儲存空間不足或受限，請盡快同步或匯出備份", true);
+    return false;
+  }
+}
+
+function hasCfg() {
+  return Boolean(cfg.url && cfg.token);
+}
+
+function totalPendingCount() {
+  return Object.keys(statusQ).length + opsQ.length;
+}
+
+function showToast(msg, isErr) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.toggle("err", Boolean(isErr));
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), isErr ? 4500 : 2800);
+}
+
+function setMsg(id, msg, kind) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.remove("ok", "err");
+  if (kind) el.classList.add(kind);
+}
+
+function fmtTime(iso) {
+  if (!iso) return "尚未同步";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function parseExampleEnglish(exampleText) {
+  const s = String(exampleText || "").trim();
+  if (!s) return "";
+  const idx = s.indexOf("（");
+  return (idx > 0 ? s.slice(0, idx) : s).trim();
+}
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function nextTempRuleId(unit) {
+  const digits = cleanLine(unit).replace(/\D+/g, "");
+  const prefix = digits ? ("G" + digits.padStart(2, "0")) : "GXX";
+  return `TMP-${prefix}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+}
+
+function loadState() {
+  cfg = Object.assign(cfg, readLS(KEYS.CFG, {}));
+  const savedDb = readLS(KEYS.DB, null);
+  if (savedDb && typeof savedDb === "object") {
+    db.vocab = Array.isArray(savedDb.vocab) ? savedDb.vocab : [];
+    db.grammar = Array.isArray(savedDb.grammar) ? savedDb.grammar : [];
+    db.quiz = Array.isArray(savedDb.quiz) ? savedDb.quiz : [];
+    db.version = savedDb.version || "";
+    db.vocabHash = savedDb.vocabHash || "";
+    db.grammarHash = savedDb.grammarHash || "";
+    db.syncedAt = savedDb.syncedAt || "";
+  }
+  statusQ = readLS(KEYS.STATUS_Q, {}) || {};
+  const q = readLS(KEYS.OPS_Q, []);
+  opsQ = Array.isArray(q) ? q : [];
+  wrongLog = readLS(KEYS.WRONG, {}) || {};
+}
+
+function saveDB() { writeLS(KEYS.DB, db); }
+function saveStatusQ() { writeLS(KEYS.STATUS_Q, statusQ); }
+function saveOpsQ() { writeLS(KEYS.OPS_Q, opsQ); }
+function saveWrong() { writeLS(KEYS.WRONG, wrongLog); }
+
+/* =====================================================================
+ * Web Speech API（輕量美式朗讀）
+ * ===================================================================== */
+function populateVoices() {
+  if (!("speechSynthesis" in window)) return;
+  const sel = $("cfgVoice");
+  const voices = speechSynthesis.getVoices().filter((v) => /^en(-|_)/i.test(v.lang));
+  voices.sort((a, b) => {
+    const aUS = /^en(-|_)US/i.test(a.lang) ? 0 : 1;
+    const bUS = /^en(-|_)US/i.test(b.lang) ? 0 : 1;
+    if (aUS !== bUS) return aUS - bUS;
+    return a.name.localeCompare(b.name);
+  });
+  const keep = cfg.speechVoice || "";
+  sel.innerHTML = `<option value="">自動挑選美式 (en-US)</option>` +
+    voices.map((v) => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join("");
+  if (keep) sel.value = keep;
+}
+
+function speakText(text, customRate) {
+  if (!("speechSynthesis" in window)) {
+    showToast("此瀏覽器不支援語音朗讀", true);
+    return;
+  }
+  const spoken = String(text || "").trim();
+  if (!spoken) return;
+  try {
+    speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(spoken);
+    utt.lang = "en-US";
+    utt.rate = Number(customRate || cfg.speechRate || 1.0);
+    const voices = speechSynthesis.getVoices();
+    let chosen = null;
+    if (cfg.speechVoice) {
+      chosen = voices.find((v) => v.name === cfg.speechVoice);
+    }
+    if (!chosen) {
+      chosen = voices.find((v) => /^en(-|_)US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+    }
+    if (chosen) utt.voice = chosen;
+    speechSynthesis.speak(utt);
+  } catch (e) {
+    showToast("語音播放失敗", true);
+  }
+}
+
+/* =====================================================================
+ * API 請求封裝（使用 text/plain;charset=utf-8 避開 CORS OPTIONS 預檢）
+ * ===================================================================== */
+async function fetchTimeout(url, opts) {
+  const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
+  try {
+    const finalOpts = Object.assign({ redirect: "follow", credentials: "omit" }, opts || {});
+    if (ctrl) finalOpts.signal = ctrl.signal;
+    return await fetch(url, finalOpts);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function apiGet(action, extraParams) {
+  if (!hasCfg()) throw new Error("尚未設定 Apps Script 網址與密碼");
+  const sep = cfg.url.indexOf("?") === -1 ? "?" : "&";
+  let qs = `action=${encodeURIComponent(action)}&token=${encodeURIComponent(cfg.token)}`;
+  if (extraParams) {
+    Object.keys(extraParams).forEach((k) => { qs += `&${encodeURIComponent(k)}=${encodeURIComponent(extraParams[k])}`; });
+  }
+  const res = await fetchTimeout(cfg.url + sep + qs, { method: "GET" });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new Error("回傳非 JSON，請確認網址結尾為 /exec 且權限為「所有人」");
+  }
+  if (!data || !data.ok) throw new Error((data && data.error) ? data.error : "API 請求失敗");
+  return data;
+}
+
+async function apiPost(bodyObj) {
+  if (!hasCfg()) throw new Error("尚未設定 Apps Script 網址與密碼");
+  const payload = Object.assign({ token: cfg.token }, bodyObj);
+  const res = await fetchTimeout(cfg.url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new Error("回傳非 JSON，請確認部署為「新版本」且權限為「所有人」");
+  }
+  return data;
+}
+
+/* =====================================================================
+ * 離線安全合併與雙向同步引擎
+ * ===================================================================== */
+function updateHeaderStatus() {
+  const pill = $("syncPill");
+  const pen = totalPendingCount();
+  pill.classList.remove("online", "offline", "syncing", "dirty");
+  if (ui.isSyncing) {
+    pill.textContent = "同步中…";
+    pill.classList.add("syncing");
+  } else if (!hasCfg()) {
+    pill.textContent = pen > 0 ? `未設連線｜待送 ${pen}` : "未設定連線";
+  } else if (!navigator.onLine) {
+    pill.textContent = pen > 0 ? `離線｜待送 ${pen}` : "離線模式";
+    pill.classList.add("offline");
+  } else if (pen > 0) {
+    pill.textContent = `待同步 ${pen}`;
+    pill.classList.add("dirty");
+  } else {
+    pill.textContent = "線上已連線";
+    pill.classList.add("online");
+  }
+
+  $("btnTopSync").disabled = ui.isSyncing;
+  $("setupBanner").style.display = (!hasCfg() && db.vocab.length === 0 && db.grammar.length === 0) ? "block" : "none";
+
+  $("stVocab").textContent = db.vocab.length;
+  $("stGrammar").textContent = db.grammar.length;
+  $("stPending").textContent = pen;
+  $("stVer").textContent = db.version ? db.version.slice(0, 8) : "—";
+  $("stLastSync").textContent = `最後同步：${fmtTime(db.syncedAt)}` + (db.quiz.length ? ` ｜ 雲端題庫 ${db.quiz.length} 題` : "");
+}
+
+function scheduleAutoSync() {
+  if (!cfg.autoSync || !hasCfg() || !navigator.onLine) return;
+  clearTimeout(ui.syncTimer);
+  ui.syncTimer = setTimeout(() => {
+    if (totalPendingCount() > 0 && navigator.onLine && cfg.autoSync && !ui.isSyncing) {
+      syncAll({ silent: true });
+    }
+  }, SYNC_DEBOUNCE_MS);
+}
+
+function applyPendingOverlaysToDB() {
+  // 重抓雲端資料後，保留仍未成功送出的本機修改
+  Object.keys(statusQ).forEach((k) => {
+    const row = db.vocab.find((v) => v.key === k);
+    if (row) row.status = statusQ[k].newStatus;
+  });
+  opsQ.forEach((op) => {
+    if (op.type === "upsert_vocab") {
+      const item = Object.assign({}, op.item, { key: makeVocabKey(op.item.word, op.item.pos), posKey: primaryPos(op.item.pos) });
+      const idx = db.vocab.findIndex((v) => v.key === (op.originalKey || item.key));
+      if (idx >= 0) db.vocab[idx] = Object.assign({}, db.vocab[idx], item);
+      else db.vocab.push(item);
+    } else if (op.type === "upsert_grammar") {
+      const gid = op.ruleId || op.tempId || op.item.id;
+      const idx = db.grammar.findIndex((g) => g.id === gid);
+      const item = Object.assign({}, op.item, { id: gid });
+      if (idx >= 0) db.grammar[idx] = Object.assign({}, db.grammar[idx], item);
+      else db.grammar.push(item);
+    }
+  });
+}
+
+function isVocabPending(key) {
+  if (statusQ[key]) return true;
+  return opsQ.some((op) => op.type === "upsert_vocab" && (op.originalKey === key || makeVocabKey(op.item.word, op.item.pos) === key));
+}
+
+function isGrammarPending(id) {
+  return opsQ.some((op) => op.type === "upsert_grammar" && (op.ruleId === id || op.tempId === id));
+}
+
+function openConflictModal(conflicts) {
+  ui.lastConflicts = conflicts || [];
+  $("conflictText").value = ui.lastConflicts.map((c) =>
+    `• ${c.word} (${c.pos || ""})：試算表為「${c.sheetStatus}」，本機為「${c.wantedNew}」（原基準：${c.expectedOld}）`
+  ).join("\n");
+  $("conflictModal").classList.add("open");
+}
+
+async function flushStatusQueue(forceKeysSet) {
+  const keys = Object.keys(statusQ).filter((k) => !forceKeysSet || forceKeysSet.has(k));
+  if (keys.length === 0) return { updated: 0, conflicts: [] };
+  const changes = keys.map((k) => Object.assign({}, statusQ[k], { force: Boolean(forceKeysSet && forceKeysSet.has(k)) }));
+  const data = await apiPost({ action: "sync", force: Boolean(forceKeysSet), changes });
+  if (!data || !data.ok) throw new Error((data && data.error) || "狀態同步失敗");
+
+  (data.updated || []).forEach((u) => {
+    if (statusQ[u.key] && statusQ[u.key].newStatus === u.to) delete statusQ[u.key];
+  });
+  (data.alreadySynced || []).forEach((a) => {
+    if (statusQ[a.key] && statusQ[a.key].newStatus === a.status) delete statusQ[a.key];
+  });
+  saveStatusQ();
+  return { updated: (data.updated || []).length, conflicts: data.conflicts || [], version: data.version };
+}
+
+async function flushOpsQueue() {
+  if (opsQ.length === 0) return { applied: 0, errors: [] };
+  let applied = 0;
+  const errors = [];
+  const remaining = [];
+
+  for (let i = 0; i < opsQ.length; i++) {
+    const op = opsQ[i];
+    try {
+      let body;
+      if (op.type === "upsert_vocab") {
+        body = { action: "upsert_vocab", mode: op.mode, originalKey: op.originalKey || "", item: op.item };
+      } else {
+        body = { action: "upsert_grammar", mode: op.mode, id: op.ruleId || "", item: op.item };
+      }
+      const data = await apiPost(body);
+      if (data && data.ok) {
+        applied++;
+        if (op.type === "upsert_vocab" && data.item) {
+          const oldK = op.originalKey || data.item.key;
+          const idx = db.vocab.findIndex((v) => v.key === oldK || v.key === data.item.key);
+          if (idx >= 0) db.vocab[idx] = data.item;
+          else db.vocab.push(data.item);
+        } else if (op.type === "upsert_grammar" && data.item) {
+          const tempId = op.tempId || op.ruleId;
+          const idx = db.grammar.findIndex((g) => g.id === tempId || g.id === data.item.id);
+          if (idx >= 0) db.grammar[idx] = data.item;
+          else db.grammar.push(data.item);
+        }
+      } else {
+        errors.push((data && data.error) || "項目寫入被拒絕");
+        remaining.push(op);
+      }
+    } catch (e) {
+      errors.push(e.message || String(e));
+      remaining.push(op);
+    }
+  }
+  opsQ = remaining;
+  saveOpsQ();
+  saveDB();
+  return { applied, errors };
+}
+
+async function pullAllDatabase(forcePull) {
+  if (!forcePull && db.version && db.vocab.length > 0) {
+    const meta = await apiGet("meta");
+    if (meta.version && meta.version === db.version && totalPendingCount() === 0) {
+      db.syncedAt = new Date().toISOString();
+      saveDB();
+      return { pulled: false };
+    }
+  }
+  const all = await apiGet("all");
+  db.vocab = Array.isArray(all.vocab) ? all.vocab : [];
+  db.grammar = Array.isArray(all.grammar) ? all.grammar : [];
+  db.quiz = Array.isArray(all.quiz) ? all.quiz : [];
+  db.version = all.version || "";
+  db.vocabHash = all.vocabHash || "";
+  db.grammarHash = all.grammarHash || "";
+  db.syncedAt = new Date().toISOString();
+  applyPendingOverlaysToDB();
+  saveDB();
+  return { pulled: true };
+}
+
+async function syncAll(opts) {
+  opts = opts || {};
+  const silent = Boolean(opts.silent);
+  const forcePull = Boolean(opts.forcePull);
+  const forceKeysSet = opts.forceKeysSet || null;
+
+  if (!hasCfg()) {
+    if (!silent) {
+      switchTab("Settings");
+      setMsg("cfgMsg", "請先輸入 Web App 網址與通關密碼。", "err");
+    }
+    return;
+  }
+  if (!navigator.onLine) {
+    if (!silent) showToast("目前離線，變更已暫存於本機", true);
+    updateHeaderStatus();
+    return;
+  }
+  if (ui.isSyncing) return;
+
+  ui.isSyncing = true;
+  updateHeaderStatus();
+  if (!silent) setMsg("syncMsg", "正在雙向同步中…", "");
+
+  try {
+    const stRes = await flushStatusQueue(forceKeysSet);
+    const opRes = await flushOpsQueue();
+    const pullRes = await pullAllDatabase(forcePull);
+
+    refreshAllViews();
+
+    const parts = [];
+    if (stRes.updated > 0) parts.push(`更新 ${stRes.updated} 筆熟悉度`);
+    if (opRes.applied > 0) parts.push(`寫入 ${opRes.applied} 筆新增／編輯`);
+    if (pullRes.pulled) parts.push(`下載最新資料庫（${db.vocab.length} 字／${db.grammar.length} 文法）`);
+
+    if (stRes.conflicts && stRes.conflicts.length > 0) {
+      openConflictModal(stRes.conflicts);
+      setMsg("syncMsg", `有 ${stRes.conflicts.length} 筆熟悉度衝突待確認。`, "err");
+      showToast(`發現 ${stRes.conflicts.length} 筆衝突`, true);
+    } else if (opRes.errors && opRes.errors.length > 0) {
+      setMsg("syncMsg", `部分項目未同步：${opRes.errors[0]}`, "err");
+      showToast(`有 ${opRes.errors.length} 筆待修正項目`, true);
+    } else {
+      const msg = parts.length ? `✅ 同步完成：${parts.join("、")}` : "✅ 已是最新狀態";
+      setMsg("syncMsg", msg, "ok");
+      if (!silent || parts.length > 0) showToast(parts.length ? `☁️ ${parts.join("、")}` : "雲端已是最新");
+    }
+  } catch (err) {
+    const msg = (err && err.name === "AbortError") ? "連線逾時，請稍後重試" : (err.message || String(err));
+    setMsg("syncMsg", `同步失敗：${msg}`, "err");
+    if (!silent) showToast(`同步失敗：${msg}`, true);
+  } finally {
+    ui.isSyncing = false;
+    updateHeaderStatus();
+  }
+}
+
+/* =====================================================================
+ * Tab 切換與下拉選單更新
+ * ===================================================================== */
+function switchTab(name) {
+  ui.tab = name;
+  document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+  $("view" + name).classList.add("active");
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function uniqueSorted(arr) {
+  return Array.from(new Set(arr.filter(Boolean))).sort((a, b) => a.localeCompare(b, "zh-Hant"));
+}
+
+function refreshFilterDropdowns() {
+  const batches = uniqueSorted(db.vocab.map((v) => v.batch));
+  const cats = uniqueSorted(db.vocab.map((v) => v.category));
+  const units = uniqueSorted(db.grammar.map((g) => g.unit));
+  const topics = uniqueSorted(db.grammar.map((g) => g.topic));
+
+  const vb = $("vBatch");
+  const curB = ui.vBatch;
+  vb.innerHTML = `<option value="">全部來源批次</option>` + batches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
+  vb.value = batches.includes(curB) ? curB : "";
+
+  const vc = $("vCat");
+  const curC = ui.vCat;
+  vc.innerHTML = `<option value="">全部主題分類</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  vc.value = cats.includes(curC) ? curC : "";
+
+  $("catOptions").innerHTML = cats.map((c) => `<option value="${esc(c)}">`).join("");
+  $("batchOptions").innerHTML = uniqueSorted(batches.concat(["WEB-手動新增"])).map((b) => `<option value="${esc(b)}">`).join("");
+  $("unitOptions").innerHTML = units.map((u) => `<option value="${esc(u)}">`).join("");
+  $("topicOptions").innerHTML = topics.map((t) => `<option value="${esc(t)}">`).join("");
+
+  const gBar = $("gUnitBar");
+  const btns = [`<button class="flt-btn ${ui.gUnit === "" ? "on" : ""}" data-gunit="">全部</button>`]
+    .concat(units.map((u) => `<button class="flt-btn ${ui.gUnit === u ? "on" : ""}" data-gunit="${esc(u)}">${esc(u)}</button>`));
+  gBar.innerHTML = btns.join("");
+  gBar.querySelectorAll("button").forEach((b) => {
+    b.addEventListener("click", () => {
+      ui.gUnit = b.dataset.gunit;
+      refreshFilterDropdowns();
+      renderGrammar();
+    });
+  });
+
+  // Quiz sheet tab button
+  const qsb = $("btnModeSheetQuiz");
+  if (db.quiz.length > 0) {
+    qsb.style.display = "block";
+    $("qSheetCnt").textContent = db.quiz.length;
+  } else {
+    qsb.style.display = "none";
+    if (ui.quizMode === "sheet") ui.quizMode = "cloze";
+  }
+  $("qWrongCnt").textContent = Object.keys(wrongLog).length;
+}
+
+/* =====================================================================
+ * 單字視圖（清單 + 閃卡）
+ * ===================================================================== */
+function getFilteredVocab() {
+  const q = ui.vQuery.trim().toLowerCase();
+  return db.vocab.filter((v) => {
+    if (ui.vFilter === "pending") { if (!isVocabPending(v.key)) return false; }
+    else if (ui.vFilter !== "all" && v.status !== ui.vFilter) return false;
+    if (ui.vBatch && v.batch !== ui.vBatch) return false;
+    if (ui.vCat && v.category !== ui.vCat) return false;
+    if (q) {
+      const hay = `${v.word} ${v.pos} ${v.ipa} ${v.zh} ${v.ex} ${v.exzh} ${v.category} ${v.batch}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function setVocabStatus(key, newStatus) {
+  const item = db.vocab.find((v) => v.key === key);
+  if (!item || !VALID_STATUSES.includes(newStatus)) return;
+  const oldStatus = statusQ[key] ? statusQ[key].oldStatus : item.status;
+  if (item.status === newStatus) return;
+
+  item.status = newStatus;
+  if (newStatus === oldStatus) {
+    delete statusQ[key];
+  } else {
+    statusQ[key] = {
+      key: item.key,
+      word: item.word,
+      pos: item.pos,
+      oldStatus: oldStatus,
+      newStatus: newStatus,
+      updatedAt: new Date().toISOString()
+    };
+  }
+  saveDB();
+  saveStatusQ();
+  renderVocab();
+  updateHeaderStatus();
+  scheduleAutoSync();
+}
+
+function renderVocabCounts() {
+  let cRed = 0, cYel = 0, cGrn = 0, cPen = 0;
+  db.vocab.forEach((v) => {
+    if (v.status === "🔴 不熟") cRed++;
+    else if (v.status === "🟡 模糊") cYel++;
+    else if (v.status === "🟢 已熟") cGrn++;
+    if (isVocabPending(v.key)) cPen++;
+  });
+  $("vcAll").textContent = db.vocab.length;
+  $("vcRed").textContent = cRed;
+  $("vcYel").textContent = cYel;
+  $("vcGrn").textContent = cGrn;
+  $("vcPen").textContent = cPen;
+}
+
+function renderVocab() {
+  renderVocabCounts();
+  const list = getFilteredVocab();
+  $("vCountNote").textContent = `符合 ${list.length} / ${db.vocab.length}`;
+  document.querySelectorAll("[data-vflt]").forEach((b) => b.classList.toggle("on", b.dataset.vflt === ui.vFilter));
+  $("btnHideZh").classList.toggle("on", ui.hideZh);
+  $("btnVocabMode").textContent = ui.vocabMode === "list" ? "🃏 閃卡模式" : "📃 清單模式";
+  $("btnVocabMode").classList.toggle("on", ui.vocabMode === "flash");
+  $("vList").classList.toggle("hide-zh", ui.hideZh);
+
+  if (ui.vocabMode === "flash") {
+    $("vList").style.display = "none";
+    $("vMoreWrap").style.display = "none";
+    $("vFlash").style.display = "block";
+    renderFlashcard(list);
+    return;
+  }
+
+  $("vList").style.display = "block";
+  $("vFlash").style.display = "none";
+
+  if (db.vocab.length === 0) {
+    $("vList").innerHTML = `<div class="empty">目前沒有單字資料。<br>請到「設定」連線 Google Sheets 同步，或按上方「＋ 新增」建立第一筆單字。</div>`;
+    $("vMoreWrap").style.display = "none";
+    return;
+  }
+  if (list.length === 0) {
+    $("vList").innerHTML = `<div class="empty">沒有符合篩選條件的單字。</div>`;
+    $("vMoreWrap").style.display = "none";
+    return;
+  }
+
+  const slice = list.slice(0, ui.vLimit);
+  $("vList").innerHTML = slice.map((v) => {
+    const stCls = STATUS_CLASS[v.status] || "st-red";
+    const cue = SPOKEN_CUES[v.key] || "";
+    const pen = isVocabPending(v.key);
+    return `<div class="v-card ${stCls}" data-key="${esc(v.key)}">
+      <div class="v-top">
+        <div class="v-word-wrap">
+          <span class="v-word">${esc(v.word)}</span>
+          <span class="v-meta">${esc([v.pos, v.ipa].filter(Boolean).join(" "))}</span>
+          ${cue ? `<span class="tag cue">🔊 ${esc(cue)}</span>` : ""}
+          ${pen ? `<span class="tag pending">待同步</span>` : ""}
+        </div>
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          ${v.category ? `<span class="tag">${esc(v.category)}</span>` : ""}
+          ${v.batch ? `<span class="tag">${esc(v.batch)}</span>` : ""}
+        </div>
+      </div>
+      <div class="v-actions">
+        <button type="button" data-act="speak-w">🔊 單字</button>
+        ${v.ex ? `<button type="button" data-act="speak-ex">🔊 例句</button>` : ""}
+        <button type="button" data-act="edit">✏️ 編輯</button>
+      </div>
+      <div class="status-group">
+        ${VALID_STATUSES.map((s) => {
+          const sel = v.status === s ? BTN_SEL_CLASS[s] : "";
+          return `<button type="button" class="st-btn ${sel}" data-act="status" data-st="${esc(s)}">${esc(s)}</button>`;
+        }).join("")}
+      </div>
+      <div class="v-zh" data-act="reveal">${esc(v.zh)}</div>
+      ${v.ex ? `<div class="v-ex">${esc(v.ex)}</div>` : ""}
+      ${v.exzh ? `<div class="v-exzh" data-act="reveal">${esc(v.exzh)}</div>` : ""}
+    </div>`;
+  }).join("");
+
+  $("vList").querySelectorAll(".v-card").forEach((cardEl) => {
+    const key = cardEl.dataset.key;
+    const item = db.vocab.find((x) => x.key === key);
+    if (!item) return;
+    cardEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-act]");
+      if (!btn) return;
+      const act = btn.dataset.act;
+      if (act === "speak-w") speakText(SPOKEN_CUES[key] || item.word);
+      else if (act === "speak-ex") speakText(item.ex);
+      else if (act === "edit") openVocabModal("edit", item);
+      else if (act === "status") setVocabStatus(key, btn.dataset.st);
+      else if (act === "reveal" && ui.hideZh) cardEl.classList.toggle("reveal");
+    });
+  });
+
+  if (list.length > ui.vLimit) {
+    $("vMoreWrap").style.display = "block";
+    $("btnVMore").textContent = `載入更多（剩餘 ${list.length - ui.vLimit} 筆）`;
+  } else {
+    $("vMoreWrap").style.display = "none";
+  }
+}
+
+function renderFlashcard(filtered) {
+  const wrap = $("vFlash");
+  if (!filtered.length) {
+    wrap.innerHTML = `<div class="empty">目前篩選條件沒有可練習的閃卡。</div>`;
+    return;
+  }
+  ui.flashList = ui.flashList.length ? ui.flashList.filter((k) => filtered.some((v) => v.key === k)) : [];
+  if (ui.flashList.length !== filtered.length) {
+    ui.flashList = filtered.map((v) => v.key);
+    ui.flashIdx = 0;
+  }
+  if (ui.flashIdx >= ui.flashList.length) ui.flashIdx = 0;
+  const item = db.vocab.find((v) => v.key === ui.flashList[ui.flashIdx]);
+  if (!item) return;
+  const cue = SPOKEN_CUES[item.key] || "";
+  wrap.innerHTML = `
+    <div class="flash-nav">
+      <span class="pill">${ui.flashIdx + 1} / ${ui.flashList.length}</span>
+      <div style="display:flex; gap:6px;">
+        <button id="flShuffle" type="button">🔀 隨機</button>
+        <button id="flEdit" type="button">✏️ 編輯</button>
+      </div>
+    </div>
+    <div class="flash-wrap">
+      <div class="flash-card" id="flCardArea">
+        <div class="flash-word">${esc(item.word)}</div>
+        <div class="flash-meta">${esc([item.pos, item.ipa].filter(Boolean).join(" "))}</div>
+        <div style="margin-top:10px; display:flex; justify-content:center; gap:6px; flex-wrap:wrap;">
+          <button id="flSpeakW" type="button">🔊 單字</button>
+          ${item.ex ? `<button id="flSpeakEx" type="button">🔊 例句</button>` : ""}
+          ${cue ? `<span class="tag cue">提示：${esc(cue)}</span>` : ""}
+          ${item.batch ? `<span class="tag">${esc(item.batch)}</span>` : ""}
+        </div>
+        ${ui.flashFlipped ? `
+          <div class="flash-back">
+            <div class="v-zh" style="margin-top:0;">${esc(item.zh)}</div>
+            ${item.ex ? `<div class="v-ex">${esc(item.ex)}</div>` : ""}
+            ${item.exzh ? `<div class="v-exzh">${esc(item.exzh)}</div>` : ""}
+          </div>
+        ` : `<div class="flash-hint">👆 點擊卡片翻面查看中文解釋與例句</div>`}
+      </div>
+      <div class="status-group" style="margin-top:14px;">
+        ${VALID_STATUSES.map((s) => `<button type="button" class="st-btn ${item.status === s ? BTN_SEL_CLASS[s] : ""}" data-flst="${esc(s)}">${esc(s)}</button>`).join("")}
+      </div>
+      <div class="row" style="margin-top:10px; justify-content:space-between;">
+        <button id="flPrev" type="button" style="flex:1;">← 上一張</button>
+        <button id="flNext" type="button" class="primary" style="flex:1;">下一張 →</button>
+      </div>
+    </div>`;
+
+  $("flCardArea").addEventListener("click", (e) => {
+    if (e.target.closest("button")) return;
+    ui.flashFlipped = !ui.flashFlipped;
+    renderFlashcard(filtered);
+  });
+  $("flSpeakW").addEventListener("click", () => speakText(cue || item.word));
+  if ($("flSpeakEx")) $("flSpeakEx").addEventListener("click", () => speakText(item.ex));
+  $("flEdit").addEventListener("click", () => openVocabModal("edit", item));
+  $("flShuffle").addEventListener("click", () => {
+    for (let i = ui.flashList.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ui.flashList[i], ui.flashList[j]] = [ui.flashList[j], ui.flashList[i]];
+    }
+    ui.flashIdx = 0;
+    ui.flashFlipped = false;
+    renderFlashcard(filtered);
+    showToast("已隨機排列閃卡順序");
+  });
+  $("flPrev").addEventListener("click", () => {
+    ui.flashIdx = (ui.flashIdx - 1 + ui.flashList.length) % ui.flashList.length;
+    ui.flashFlipped = false;
+    renderFlashcard(filtered);
+  });
+  $("flNext").addEventListener("click", () => {
+    ui.flashIdx = (ui.flashIdx + 1) % ui.flashList.length;
+    ui.flashFlipped = false;
+    renderFlashcard(filtered);
+  });
+  wrap.querySelectorAll("[data-flst]").forEach((b) => {
+    b.addEventListener("click", () => {
+      setVocabStatus(item.key, b.dataset.flst);
+      if (ui.flashList.length > 1) {
+        ui.flashIdx = (ui.flashIdx + 1) % ui.flashList.length;
+        ui.flashFlipped = false;
+        renderFlashcard(getFilteredVocab());
+      }
+    });
+  });
+}
+
+/* =====================================================================
+ * 文法視圖（支援 規則ID、搜尋、收合、朗讀、新增／編輯）
+ * ===================================================================== */
+function getFilteredGrammar() {
+  const q = ui.gQuery.trim().toLowerCase();
+  return db.grammar.filter((g) => {
+    if (ui.gUnit && g.unit !== ui.gUnit) return false;
+    if (q) {
+      const hay = `${g.id} ${g.unit} ${g.topic} ${g.rule} ${g.pattern} ${g.trap} ${g.example}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderGrammar() {
+  const list = getFilteredGrammar();
+  $("gCountNote").textContent = `顯示 ${list.length} / ${db.grammar.length} 條`;
+  $("btnGExpandAll").textContent = ui.gOpenAll ? "全部收合" : "展開全部";
+
+  if (db.grammar.length === 0) {
+    $("gList").innerHTML = `<div class="empty">目前沒有文法規則。<br>請到「設定」連線 Google Sheets 同步，或按上方「＋ 新增」建立。</div>`;
+    return;
+  }
+  if (list.length === 0) {
+    $("gList").innerHTML = `<div class="empty">找不到符合的文法規則。</div>`;
+    return;
+  }
+
+  $("gList").innerHTML = list.map((g) => {
+    const isOpen = ui.gOpenAll || ui.gExpanded.has(g.id);
+    const pen = isGrammarPending(g.id);
+    const engEx = parseExampleEnglish(g.example);
+    return `<div class="g-card ${isOpen ? "open" : ""}" data-gid="${esc(g.id)}">
+      <div class="g-head" data-gact="toggle">
+        <div class="g-head-top">
+          <div class="g-tags">
+            <span class="tag rule-id">${esc(g.id)}</span>
+            ${g.unit ? `<span class="tag">${esc(g.unit)}</span>` : ""}
+            ${g.topic ? `<span class="g-topic">${esc(g.topic)}</span>` : ""}
+            ${pen ? `<span class="tag pending">待同步</span>` : ""}
+          </div>
+          <span class="g-chevron">${isOpen ? "▲ 收合" : "▼ 展開"}</span>
+        </div>
+        <div class="g-rule">${esc(g.rule)}</div>
+      </div>
+      <div class="g-body">
+        ${g.pattern ? `<div class="g-sec"><div class="g-label">核心句型／對應時態</div><div class="g-val pattern">${esc(g.pattern)}</div></div>` : ""}
+        ${g.trap ? `<div class="g-sec"><div class="g-label">考點備註與陷阱提醒</div><div class="g-val trap">${esc(g.trap)}</div></div>` : ""}
+        ${g.example ? `<div class="g-sec"><div class="g-label">多益範例與解析</div><div class="g-val">${esc(g.example)}</div></div>` : ""}
+        <div class="v-actions" style="margin-top:10px;">
+          ${engEx ? `<button type="button" data-gact="speak">🔊 朗讀英文例句</button>` : ""}
+          <button type="button" data-gact="edit">✏️ 編輯規則</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+
+  $("gList").querySelectorAll(".g-card").forEach((cardEl) => {
+    const gid = cardEl.dataset.gid;
+    const item = db.grammar.find((x) => x.id === gid);
+    if (!item) return;
+    cardEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-gact]");
+      if (!btn) return;
+      const act = btn.dataset.gact;
+      if (act === "toggle") {
+        if (ui.gExpanded.has(gid)) ui.gExpanded.delete(gid);
+        else ui.gExpanded.add(gid);
+        ui.gOpenAll = false;
+        renderGrammar();
+      } else if (act === "speak") {
+        speakText(parseExampleEnglish(item.example));
+      } else if (act === "edit") {
+        openGrammarModal("edit", item);
+      }
+    });
+  });
+}
+
+/* =====================================================================
+ * 網頁內直接新增／編輯：單字 Modal
+ * ===================================================================== */
+function openVocabModal(mode, existing) {
+  ui.vmMode = mode;
+  ui.vmOriginalKey = mode === "edit" && existing ? existing.key : "";
+  ui.vmDupKey = "";
+  $("vmDupAlert").style.display = "none";
+  $("vmSwitchEdit").style.display = "none";
+  setMsg("vmMsg", "", "");
+
+  if (mode === "edit" && existing) {
+    $("vmTitle").textContent = `編輯單字：${existing.word} (${existing.pos || ""})`;
+    $("vmWord").value = existing.word || "";
+    $("vmPos").value = existing.pos || "";
+    $("vmIpa").value = existing.ipa || "";
+    $("vmStatus").value = VALID_STATUSES.includes(existing.status) ? existing.status : "🔴 不熟";
+    $("vmCat").value = existing.category || "";
+    $("vmBatch").value = existing.batch || "";
+    $("vmZh").value = existing.zh || "";
+    $("vmEx").value = existing.ex || "";
+    $("vmExZh").value = existing.exzh || "";
+  } else {
+    $("vmTitle").textContent = "新增單字";
+    $("vmWord").value = "";
+    $("vmPos").value = "v.";
+    $("vmIpa").value = "";
+    $("vmStatus").value = "🔴 不熟";
+    $("vmCat").value = ui.vCat || "商務營運";
+    $("vmBatch").value = "WEB-手動新增";
+    $("vmZh").value = "";
+    $("vmEx").value = "";
+    $("vmExZh").value = "";
+  }
+  $("vocabModal").classList.add("open");
+}
+
+function checkVocabDupLive() {
+  const w = cleanLine($("vmWord").value);
+  const p = cleanLine($("vmPos").value);
+  if (!w) { $("vmDupAlert").style.display = "none"; $("vmSwitchEdit").style.display = "none"; return; }
+  const k = makeVocabKey(w, p);
+  const hit = db.vocab.find((v) => v.key === k);
+  if (hit && (ui.vmMode === "create" || hit.key !== ui.vmOriginalKey)) {
+    ui.vmDupKey = hit.key;
+    $("vmDupAlert").textContent = `⚠️ 注意：「${hit.word} (${hit.pos})」已存在（${hit.zh}）。若是要修改原資料，請按下方「改為編輯既有列」。`;
+    $("vmDupAlert").style.display = "block";
+    $("vmSwitchEdit").style.display = ui.vmMode === "create" ? "inline-block" : "none";
+  } else {
+    ui.vmDupKey = "";
+    $("vmDupAlert").style.display = "none";
+    $("vmSwitchEdit").style.display = "none";
+  }
+}
+
+async function saveVocabForm() {
+  const item = {
+    word: cleanLine($("vmWord").value),
+    pos: cleanLine($("vmPos").value),
+    ipa: cleanLine($("vmIpa").value),
+    status: $("vmStatus").value,
+    category: cleanLine($("vmCat").value),
+    batch: cleanLine($("vmBatch").value) || "WEB-手動新增",
+    zh: $("vmZh").value.trim(),
+    ex: $("vmEx").value.trim(),
+    exzh: $("vmExZh").value.trim()
+  };
+  if (!item.word) { setMsg("vmMsg", "請輸入單字。", "err"); return; }
+  if (!item.zh) { setMsg("vmMsg", "請輸入中文解釋。", "err"); return; }
+  if (ui.vmDupKey) { setMsg("vmMsg", "存在相同的「單字＋詞性」，請改詞性或切換為編輯既有列。", "err"); return; }
+
+  const newKey = makeVocabKey(item.word, item.pos);
+  const mode = ui.vmMode;
+  const originalKey = ui.vmOriginalKey || newKey;
+  const btn = $("vmSave");
+  btn.disabled = true;
+
+  const canSendOnline = hasCfg() && navigator.onLine;
+  if (canSendOnline) {
+    setMsg("vmMsg", "正在寫入 Google 試算表…", "");
+    try {
+      const data = await apiPost({
+        action: "upsert_vocab",
+        mode,
+        originalKey: mode === "edit" ? originalKey : "",
+        item
+      });
+      if (!data.ok) {
+        if (data.duplicate && data.existing) {
+          ui.vmDupKey = data.existing.key;
+          $("vmDupAlert").textContent = `試算表已存在「${data.existing.word} (${data.existing.pos})」：${data.existing.zh}`;
+          $("vmDupAlert").style.display = "block";
+          if (mode === "create") $("vmSwitchEdit").style.display = "inline-block";
+        }
+        setMsg("vmMsg", data.error || "寫入失敗", "err");
+        btn.disabled = false;
+        return;
+      }
+      const saved = data.item;
+      if (mode === "edit") {
+        const idx = db.vocab.findIndex((v) => v.key === originalKey);
+        if (idx >= 0) db.vocab[idx] = saved;
+        else db.vocab.push(saved);
+        delete statusQ[originalKey];
+      } else {
+        db.vocab.push(saved);
+      }
+      delete statusQ[saved.key];
+      if (data.version) db.version = data.version;
+      db.syncedAt = new Date().toISOString();
+      saveDB();
+      saveStatusQ();
+      refreshAllViews();
+      $("vocabModal").classList.remove("open");
+      showToast(`☁️ 已${mode === "edit" ? "更新" : "新增"}單字：${saved.word}`);
+      btn.disabled = false;
+      return;
+    } catch (e) {
+      // 網路異常時降級為離線佇列，不遺失使用者輸入
+      setMsg("vmMsg", "連線失敗，已改存為離線待同步項目。", "err");
+    }
+  }
+
+  // 離線暫存佇列
+  const localObj = Object.assign({}, item, { key: newKey, posKey: primaryPos(item.pos) });
+  if (mode === "edit") {
+    const idx = db.vocab.findIndex((v) => v.key === originalKey);
+    if (idx >= 0) db.vocab[idx] = Object.assign({}, db.vocab[idx], localObj);
+    else db.vocab.push(localObj);
+    delete statusQ[originalKey];
+  } else {
+    db.vocab.push(localObj);
+  }
+  // 合併同鍵待送佇列
+  const qIdx = opsQ.findIndex((o) => o.type === "upsert_vocab" && (o.originalKey === originalKey || makeVocabKey(o.item.word, o.item.pos) === newKey));
+  const opPayload = {
+    opId: "v_" + Date.now(),
+    type: "upsert_vocab",
+    mode: (qIdx >= 0 && opsQ[qIdx].mode === "create") ? "create" : (mode === "edit" ? "update" : "create"),
+    originalKey: (qIdx >= 0 ? opsQ[qIdx].originalKey : originalKey),
+    item,
+    createdAt: new Date().toISOString()
+  };
+  if (qIdx >= 0) opsQ[qIdx] = opPayload;
+  else opsQ.push(opPayload);
+
+  saveDB();
+  saveStatusQ();
+  saveOpsQ();
+  refreshAllViews();
+  $("vocabModal").classList.remove("open");
+  showToast(`已本機${mode === "edit" ? "更新" : "新增"}「${item.word}」，連網後自動同步`);
+  btn.disabled = false;
+}
+
+/* =====================================================================
+ * 網頁內直接新增／編輯：文法 Modal
+ * ===================================================================== */
+function openGrammarModal(mode, existing) {
+  ui.gmMode = mode;
+  ui.gmEditId = (mode === "edit" && existing) ? existing.id : "";
+  setMsg("gmMsg", "", "");
+
+  if (mode === "edit" && existing) {
+    $("gmTitle").textContent = `編輯文法規則（${existing.id}）`;
+    $("gmRuleId").value = existing.id;
+    $("gmUnit").value = existing.unit || "";
+    $("gmTopic").value = existing.topic || "";
+    $("gmRule").value = existing.rule || "";
+    $("gmPattern").value = existing.pattern || "";
+    $("gmTrap").value = existing.trap || "";
+    $("gmExample").value = existing.example || "";
+  } else {
+    $("gmTitle").textContent = "新增文法規則";
+    $("gmRuleId").value = "";
+    $("gmUnit").value = ui.gUnit || "Grammar 04";
+    $("gmTopic").value = "";
+    $("gmRule").value = "";
+    $("gmPattern").value = "";
+    $("gmTrap").value = "";
+    $("gmExample").value = "";
+  }
+  $("grammarModal").classList.add("open");
+}
+
+async function saveGrammarForm() {
+  const item = {
+    unit: cleanLine($("gmUnit").value),
+    topic: cleanLine($("gmTopic").value),
+    rule: $("gmRule").value.trim(),
+    pattern: $("gmPattern").value.trim(),
+    trap: $("gmTrap").value.trim(),
+    example: $("gmExample").value.trim()
+  };
+  if (!item.unit) { setMsg("gmMsg", "請輸入來源單元（如 Grammar 04）。", "err"); return; }
+  if (!item.rule) { setMsg("gmMsg", "請輸入規則／關鍵字。", "err"); return; }
+
+  const mode = ui.gmMode;
+  const targetId = ui.gmEditId;
+  const btn = $("gmSave");
+  btn.disabled = true;
+
+  if (hasCfg() && navigator.onLine) {
+    setMsg("gmMsg", "正在寫入 Google 試算表…", "");
+    try {
+      const data = await apiPost({
+        action: "upsert_grammar",
+        mode: mode === "edit" ? "update" : "create",
+        id: mode === "edit" ? targetId : "",
+        item
+      });
+      if (!data.ok) {
+        setMsg("gmMsg", data.error || "寫入失敗", "err");
+        btn.disabled = false;
+        return;
+      }
+      const saved = data.item;
+      const idx = db.grammar.findIndex((g) => g.id === (targetId || saved.id));
+      if (idx >= 0) db.grammar[idx] = saved;
+      else db.grammar.push(saved);
+      if (data.version) db.version = data.version;
+      db.syncedAt = new Date().toISOString();
+      ui.gExpanded.add(saved.id);
+      saveDB();
+      refreshAllViews();
+      $("grammarModal").classList.remove("open");
+      showToast(`☁️ 已${mode === "edit" ? "更新" : "新增"}文法：${saved.id}`);
+      btn.disabled = false;
+      return;
+    } catch (e) {
+      setMsg("gmMsg", "連線失敗，已改存為離線待同步項目。", "err");
+    }
+  }
+
+  // 離線暫存佇列
+  const assignedId = (mode === "edit" && targetId) ? targetId : nextTempRuleId(item.unit);
+  const localObj = Object.assign({}, item, { id: assignedId });
+  const gIdx = db.grammar.findIndex((g) => g.id === assignedId);
+  if (gIdx >= 0) db.grammar[gIdx] = Object.assign({}, db.grammar[gIdx], localObj);
+  else db.grammar.push(localObj);
+
+  const qIdx = opsQ.findIndex((o) => o.type === "upsert_grammar" && (o.ruleId === assignedId || o.tempId === assignedId));
+  const opPayload = {
+    opId: "g_" + Date.now(),
+    type: "upsert_grammar",
+    mode: (qIdx >= 0 && opsQ[qIdx].mode === "create") ? "create" : (mode === "edit" ? "update" : "create"),
+    ruleId: (mode === "edit" && !String(targetId).startsWith("TMP-")) ? targetId : "",
+    tempId: assignedId,
+    item,
+    createdAt: new Date().toISOString()
+  };
+  if (qIdx >= 0) opsQ[qIdx] = opPayload;
+  else opsQ.push(opPayload);
+
+  ui.gExpanded.add(assignedId);
+  saveDB();
+  saveOpsQ();
+  refreshAllViews();
+  $("grammarModal").classList.remove("open");
+  showToast(`已本機${mode === "edit" ? "更新" : "新增"}文法，連網後自動同步配發 ID`);
+  btn.disabled = false;
+}
+
+/* =====================================================================
+ * 練習模式（單字克漏字 / 英中快選 / 文法配對 / 錯題回顧 / 雲端 Quiz）
+ * ===================================================================== */
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function getVocabPool(scope) {
+  if (scope === "red") return db.vocab.filter((v) => v.status === "🔴 不熟");
+  if (scope === "weak") return db.vocab.filter((v) => v.status === "🔴 不熟" || v.status === "🟡 模糊");
+  return db.vocab.slice();
+}
+
+function buildClozeItem(target, allVocab) {
+  if (!target.ex) return null;
+  const re = new RegExp(`\\b${escapeRegExp(target.word)}\\w*\\b`, "i");
+  const match = target.ex.match(re);
+  if (!match) return null;
+  const blanked = target.ex.replace(re, "_______");
+  const ansText = match[0];
+  const distractors = shuffle(
+    allVocab.filter((v) => v.word.toLowerCase() !== target.word.toLowerCase() && v.posKey === target.posKey)
+  );
+  const fallbackDist = shuffle(allVocab.filter((v) => v.word.toLowerCase() !== target.word.toLowerCase()));
+  const picks = [];
+  const used = new Set([ansText.toLowerCase()]);
+  for (const cand of distractors.concat(fallbackDist)) {
+    if (picks.length >= 3) break;
+    if (!used.has(cand.word.toLowerCase())) {
+      used.add(cand.word.toLowerCase());
+      picks.push(cand.word);
+    }
+  }
+  if (picks.length < 3) return null;
+  return {
+    kind: "vocab",
+    ref: target.key,
+    prompt: blanked,
+    speak: target.ex,
+    sub: `${target.pos || ""} ${target.category ? "｜" + target.category : ""}`.trim(),
+    options: shuffle([ansText].concat(picks)),
+    answer: ansText,
+    explain: `${target.word} ${target.ipa || ""} — ${target.zh}\n${target.exzh || ""}`.trim(),
+    vocabKey: target.key
+  };
+}
+
+function buildEn2ZhItem(target, allVocab) {
+  const distractors = shuffle(allVocab.filter((v) => v.key !== target.key && v.zh !== target.zh)).slice(0, 3);
+  if (distractors.length < 3) return null;
+  return {
+    kind: "vocab",
+    ref: target.key,
+    prompt: target.word,
+    speak: SPOKEN_CUES[target.key] || target.word,
+    sub: [target.pos, target.ipa].filter(Boolean).join(" "),
+    options: shuffle([target.zh].concat(distractors.map((d) => d.zh))),
+    answer: target.zh,
+    explain: target.ex ? `${target.ex}\n${target.exzh || ""}`.trim() : target.zh,
+    vocabKey: target.key
+  };
+}
+
+function buildGrammarMatchItem(target, allGrammar) {
+  const cue = target.pattern || target.trap || target.example;
+  if (!cue || !target.rule) return null;
+  const dist = shuffle(allGrammar.filter((g) => g.id !== target.id && g.rule !== target.rule)).slice(0, 3);
+  if (dist.length < 3) return null;
+  return {
+    kind: "grammar",
+    ref: target.id,
+    prompt: `提示（${target.unit}・${target.topic}）：\n${cue}`,
+    speak: parseExampleEnglish(target.example),
+    sub: `請選出對應的規則／關鍵字`,
+    options: shuffle([target.rule].concat(dist.map((d) => d.rule))),
+    answer: target.rule,
+    explain: `[${target.id}] ${target.rule}\n${target.trap || ""}\n${target.example || ""}`.trim()
+  };
+}
+
+function startQuiz() {
+  const mode = ui.quizMode;
+  const scope = $("qScope").value;
+  const count = Number($("qCount").value || 10);
+  let items = [];
+
+  if (mode === "cloze") {
+    const pool = shuffle(getVocabPool(scope));
+    for (const v of pool) {
+      const q = buildClozeItem(v, db.vocab);
+      if (q) items.push(q);
+      if (items.length >= count) break;
+    }
+  } else if (mode === "en2zh") {
+    const pool = shuffle(getVocabPool(scope));
+    for (const v of pool) {
+      const q = buildEn2ZhItem(v, db.vocab);
+      if (q) items.push(q);
+      if (items.length >= count) break;
+    }
+  } else if (mode === "grammar") {
+    const pool = shuffle(db.grammar);
+    for (const g of pool) {
+      const q = buildGrammarMatchItem(g, db.grammar);
+      if (q) items.push(q);
+      if (items.length >= count) break;
+    }
+  } else if (mode === "wrong") {
+    const entries = shuffle(Object.values(wrongLog));
+    for (const e of entries) {
+      let q = null;
+      if (e.kind === "vocab") {
+        const v = db.vocab.find((x) => x.key === e.ref);
+        if (v) q = buildClozeItem(v, db.vocab) || buildEn2ZhItem(v, db.vocab);
+      } else if (e.kind === "grammar") {
+        const g = db.grammar.find((x) => x.id === e.ref);
+        if (g) q = buildGrammarMatchItem(g, db.grammar);
+      }
+      if (q) items.push(q);
+      if (items.length >= count) break;
+    }
+  } else if (mode === "sheet") {
+    const pool = shuffle(db.quiz).slice(0, count);
+    const letterMap = { A: 0, B: 1, C: 2, D: 3 };
+    pool.forEach((sq) => {
+      const ansIdx = letterMap[sq.answer];
+      if (ansIdx == null || !sq.options[ansIdx]) return;
+      items.push({
+        kind: "sheet",
+        ref: sq.id,
+        prompt: sq.question,
+        sub: sq.topic || "",
+        options: sq.options.filter(Boolean),
+        answer: sq.options[ansIdx],
+        explain: sq.explanation || ""
+      });
+    });
+  }
+
+  if (items.length === 0) {
+    $("qSetupHint").textContent = "目前範圍沒有足夠資料可出題，請先同步資料庫或放寬範圍。";
+    showToast("可出題筆數不足", true);
+    return;
+  }
+
+  $("qSetupHint").textContent = "";
+  ui.quizItems = items;
+  ui.quizIdx = 0;
+  ui.quizScore = 0;
+  ui.quizAnswered = false;
+  ui.quizMissed = [];
+  $("qSetup").style.display = "none";
+  $("qDone").style.display = "none";
+  $("qPlay").style.display = "block";
+  renderQuizQuestion();
+}
+
+function renderQuizQuestion() {
+  const q = ui.quizItems[ui.quizIdx];
+  ui.quizAnswered = false;
+  $("qPlay").innerHTML = `
+    <div class="panel">
+      <div class="q-progress">
+        <span>第 ${ui.quizIdx + 1} / ${ui.quizItems.length} 題</span>
+        <span>答對 ${ui.quizScore} 題</span>
+      </div>
+      ${q.sub ? `<div style="font-size:12px; color:#93c5fd; margin-bottom:6px;">${esc(q.sub)}</div>` : ""}
+      <div class="q-stem">${esc(q.prompt)}</div>
+      ${q.speak ? `<button id="qSpeakBtn" type="button" style="margin-bottom:10px; font-size:12px;">🔊 朗讀</button>` : ""}
+      <div id="qOpts">
+        ${q.options.map((opt, idx) => `<button type="button" class="opt-btn" data-opt="${idx}">${String.fromCharCode(65 + idx)}. ${esc(opt)}</button>`).join("")}
+      </div>
+      <div id="qFeedback" style="display:none;"></div>
+      <div class="row" style="margin-top:12px; justify-content:space-between;">
+        <button id="qQuit" type="button" class="ghost">結束</button>
+        <button id="qNext" type="button" class="primary" style="display:none;">${ui.quizIdx + 1 < ui.quizItems.length ? "下一題 →" : "查看成績"}</button>
+      </div>
+    </div>`;
+
+  if ($("qSpeakBtn")) $("qSpeakBtn").addEventListener("click", () => speakText(q.speak));
+  $("qQuit").addEventListener("click", () => {
+    $("qPlay").style.display = "none";
+    $("qSetup").style.display = "block";
+    refreshFilterDropdowns();
+  });
+
+  $("qOpts").querySelectorAll(".opt-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (ui.quizAnswered) return;
+      ui.quizAnswered = true;
+      const pickedIdx = Number(btn.dataset.opt);
+      const pickedVal = q.options[pickedIdx];
+      const ok = pickedVal === q.answer;
+      if (ok) {
+        ui.quizScore++;
+        if (wrongLog[`${q.kind}:${q.ref}`]) {
+          delete wrongLog[`${q.kind}:${q.ref}`];
+          saveWrong();
+        }
+      } else {
+        ui.quizMissed.push(q);
+        const wKey = `${q.kind}:${q.ref}`;
+        wrongLog[wKey] = {
+          kind: q.kind,
+          ref: q.ref,
+          wrongCount: ((wrongLog[wKey] && wrongLog[wKey].wrongCount) || 0) + 1,
+          lastAt: new Date().toISOString()
+        };
+        saveWrong();
+      }
+
+      $("qOpts").querySelectorAll(".opt-btn").forEach((ob) => {
+        const val = q.options[Number(ob.dataset.opt)];
+        if (val === q.answer) ob.classList.add("correct");
+        else if (Number(ob.dataset.opt) === pickedIdx && !ok) ob.classList.add("wrong");
+        ob.disabled = true;
+      });
+
+      let quickStatusHtml = "";
+      if (q.vocabKey) {
+        const curV = db.vocab.find((v) => v.key === q.vocabKey);
+        const curSt = curV ? curV.status : "🔴 不熟";
+        quickStatusHtml = `<div class="status-group" style="margin-top:8px;">
+          ${VALID_STATUSES.map((s) => `<button type="button" class="st-btn ${curSt === s ? BTN_SEL_CLASS[s] : ""}" data-qst="${esc(s)}">標為 ${esc(s)}</button>`).join("")}
+        </div>`;
+      }
+
+      const fb = $("qFeedback");
+      fb.className = "q-fb";
+      fb.style.display = "block";
+      fb.innerHTML = `<div style="font-weight:700; color:${ok ? "#6ee7b7" : "#fca5a5"}; margin-bottom:4px;">${ok ? "✅ 答對了！" : "❌ 正解：" + esc(q.answer)}</div>
+        <div style="white-space:pre-wrap; color:#e2e8f0;">${esc(q.explain)}</div>${quickStatusHtml}`;
+      fb.querySelectorAll("[data-qst]").forEach((sb) => {
+        sb.addEventListener("click", () => {
+          setVocabStatus(q.vocabKey, sb.dataset.qst);
+          fb.querySelectorAll("[data-qst]").forEach((x) => {
+            x.classList.remove("sel-red", "sel-yel", "sel-grn");
+            if (x.dataset.qst === sb.dataset.qst) x.classList.add(BTN_SEL_CLASS[x.dataset.qst]);
+          });
+          showToast(`已標記為 ${sb.dataset.qst}`);
+        });
+      });
+
+      $("qNext").style.display = "inline-block";
+
+      if (q.kind === "sheet" && hasCfg() && navigator.onLine) {
+        apiPost({ action: "log_quiz", logs: [{ id: q.ref, isCorrect: ok, at: new Date().toISOString() }] }).catch(() => {});
+      }
+    });
+  });
+
+  $("qNext").addEventListener("click", () => {
+    ui.quizIdx++;
+    if (ui.quizIdx < ui.quizItems.length) renderQuizQuestion();
+    else renderQuizDone();
+  });
+}
+
+function renderQuizDone() {
+  $("qPlay").style.display = "none";
+  $("qDone").style.display = "block";
+  const total = ui.quizItems.length;
+  const pct = Math.round((ui.quizScore / total) * 100);
+  $("qDone").innerHTML = `<div class="panel" style="text-align:center;">
+    <h3>🎉 練習完成</h3>
+    <div style="font-size:36px; font-weight:800; color:${pct >= 80 ? "#34d399" : "#fbbf24"};">${pct}%</div>
+    <div class="hint" style="font-size:14px; margin-bottom:14px;">答對 ${ui.quizScore} / ${total} 題（錯題 ${ui.quizMissed.length} 題已自動加入錯題回顧）</div>
+    <div class="row" style="justify-content:center;">
+      <button id="btnQAgain" class="primary">再練一輪</button>
+      ${ui.quizMissed.length ? `<button id="btnQMissed" class="warn-btn">重練本輪錯題</button>` : ""}
+      <button id="btnQMenu" class="ghost">返回選單</button>
+    </div>
+  </div>`;
+  $("btnQAgain").addEventListener("click", startQuiz);
+  $("btnQMenu").addEventListener("click", () => {
+    $("qDone").style.display = "none";
+    $("qSetup").style.display = "block";
+    refreshFilterDropdowns();
+  });
+  if ($("btnQMissed")) {
+    $("btnQMissed").addEventListener("click", () => {
+      ui.quizItems = shuffle(ui.quizMissed);
+      ui.quizIdx = 0;
+      ui.quizScore = 0;
+      ui.quizMissed = [];
+      $("qDone").style.display = "none";
+      $("qPlay").style.display = "block";
+      renderQuizQuestion();
+    });
+  }
+}
+
+/* =====================================================================
+ * CSV 離線匯入（簡易 RFC-4180 解析，方便測試或離線初始化）
+ * ===================================================================== */
+function parseCSV(text) {
+  const rows = [];
+  let row = [], cur = "", inQ = false;
+  const s = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inQ) {
+      if (ch === '"' && s[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') inQ = false;
+      else cur += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === ",") { row.push(cur); cur = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && s[i + 1] === "\n") i++;
+        row.push(cur);
+        if (row.some((c) => c !== "")) rows.push(row);
+        row = []; cur = "";
+      } else cur += ch;
+    }
+  }
+  row.push(cur);
+  if (row.some((c) => c !== "")) rows.push(row);
+  if (rows.length < 2) return [];
+  const hdr = rows[0].map(cleanLine);
+  return rows.slice(1).map((r) => {
+    const obj = {};
+    hdr.forEach((h, i) => { obj[h] = (r[i] || "").trim(); });
+    return obj;
+  });
+}
+
+function handleCsvImport(files) {
+  Array.from(files).forEach((file) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const records = parseCSV(String(reader.result || ""));
+      if (!records.length) { showToast(`檔案無內容：${file.name}`, true); return; }
+      const sample = records[0];
+      if ("單字" in sample && "中文解釋" in sample) {
+        db.vocab = records.filter((r) => r["單字"]).map((r) => ({
+          key: makeVocabKey(r["單字"], r["詞性"]),
+          status: r["熟悉度"] || "🔴 不熟",
+          category: r["主題分類"] || "",
+          word: r["單字"],
+          pos: r["詞性"] || "",
+          posKey: primaryPos(r["詞性"]),
+          ipa: r["US音標"] || "",
+          zh: r["中文解釋"] || "",
+          ex: r["例句"] || "",
+          exzh: r["例句翻譯"] || "",
+          batch: r["來源批次"] || ""
+        }));
+        saveDB();
+        refreshAllViews();
+        showToast(`已匯入 ${db.vocab.length} 筆單字（離線預覽）`);
+      } else if ("規則／關鍵字" in sample && "來源單元" in sample) {
+        const counters = {};
+        db.grammar = records.filter((r) => r["規則／關鍵字"] || r["文法主題"]).map((r) => {
+          const unit = r["來源單元"] || "";
+          let id = r["規則ID"] || "";
+          if (!id) {
+            const digits = unit.replace(/\D+/g, "");
+            const prefix = digits ? ("G" + digits.padStart(2, "0")) : "GXX";
+            counters[prefix] = (counters[prefix] || 0) + 1;
+            id = `${prefix}-${String(counters[prefix]).padStart(2, "0")}`;
+          }
+          return {
+            id,
+            unit,
+            topic: r["文法主題"] || "",
+            rule: r["規則／關鍵字"] || "",
+            pattern: r["核心句型／對應時態"] || "",
+            trap: r["考點備註與陷阱提醒"] || "",
+            example: r["多益範例與解析"] || ""
+          };
+        });
+        saveDB();
+        refreshAllViews();
+        showToast(`已匯入 ${db.grammar.length} 條文法（離線預覽）`);
+      } else {
+        showToast(`無法辨識欄位格式：${file.name}`, true);
+      }
+    };
+    reader.readAsText(file, "UTF-8");
+  });
+}
+
+/* =====================================================================
+ * 初始化與事件綁定
+ * ===================================================================== */
+function refreshAllViews() {
+  refreshFilterDropdowns();
+  renderVocab();
+  renderGrammar();
+  updateHeaderStatus();
+}
+
+function bindEvents() {
+  document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+  $("btnTopSync").addEventListener("click", () => syncAll({ silent: false }));
+  $("btnTopCfg").addEventListener("click", () => switchTab("Settings"));
+  $("btnBannerGoCfg").addEventListener("click", () => switchTab("Settings"));
+
+  // Vocab controls
+  $("vSearch").addEventListener("input", (e) => { ui.vQuery = e.target.value; ui.vLimit = PAGE_SIZE; renderVocab(); });
+  $("vBatch").addEventListener("change", (e) => { ui.vBatch = e.target.value; ui.vLimit = PAGE_SIZE; ui.flashList = []; renderVocab(); });
+  $("vCat").addEventListener("change", (e) => { ui.vCat = e.target.value; ui.vLimit = PAGE_SIZE; ui.flashList = []; renderVocab(); });
+  document.querySelectorAll("[data-vflt]").forEach((b) => {
+    b.addEventListener("click", () => { ui.vFilter = b.dataset.vflt; ui.vLimit = PAGE_SIZE; ui.flashList = []; renderVocab(); });
+  });
+  $("btnHideZh").addEventListener("click", () => { ui.hideZh = !ui.hideZh; renderVocab(); });
+  $("btnVocabMode").addEventListener("click", () => {
+    ui.vocabMode = ui.vocabMode === "list" ? "flash" : "list";
+    ui.flashList = [];
+    ui.flashIdx = 0;
+    ui.flashFlipped = false;
+    renderVocab();
+  });
+  $("btnVMore").addEventListener("click", () => { ui.vLimit += PAGE_SIZE; renderVocab(); });
+  $("btnAddVocab").addEventListener("click", () => openVocabModal("create"));
+
+  // Vocab Modal
+  $("vmWord").addEventListener("input", checkVocabDupLive);
+  $("vmPos").addEventListener("input", checkVocabDupLive);
+  $("vmCancel").addEventListener("click", () => $("vocabModal").classList.remove("open"));
+  $("vmSave").addEventListener("click", saveVocabForm);
+  $("vmSwitchEdit").addEventListener("click", () => {
+    const existing = db.vocab.find((v) => v.key === ui.vmDupKey);
+    if (existing) openVocabModal("edit", existing);
+  });
+
+  // Grammar controls
+  $("gSearch").addEventListener("input", (e) => { ui.gQuery = e.target.value; renderGrammar(); });
+  $("btnGExpandAll").addEventListener("click", () => { ui.gOpenAll = !ui.gOpenAll; renderGrammar(); });
+  $("btnAddGrammar").addEventListener("click", () => openGrammarModal("create"));
+
+  // Grammar Modal
+  $("gmCancel").addEventListener("click", () => $("grammarModal").classList.remove("open"));
+  $("gmSave").addEventListener("click", saveGrammarForm);
+
+  // Quiz controls
+  document.querySelectorAll("[data-qmode]").forEach((b) => {
+    b.addEventListener("click", () => {
+      ui.quizMode = b.dataset.qmode;
+      document.querySelectorAll("[data-qmode]").forEach((x) => x.classList.toggle("on", x.dataset.qmode === ui.quizMode));
+    });
+  });
+  $("btnStartQuiz").addEventListener("click", startQuiz);
+
+  // Settings
+  $("cfgUrl").value = cfg.url || "";
+  $("cfgToken").value = cfg.token || "";
+  $("cfgAutoSync").checked = cfg.autoSync !== false;
+  $("cfgRate").value = String(cfg.speechRate || 1.0);
+  $("cfgShowToken").addEventListener("change", (e) => { $("cfgToken").type = e.target.checked ? "text" : "password"; });
+
+  function saveCfgFromUI() {
+    cfg.url = $("cfgUrl").value.trim();
+    cfg.token = $("cfgToken").value.trim();
+    cfg.autoSync = $("cfgAutoSync").checked;
+    cfg.speechRate = Number($("cfgRate").value || 1.0);
+    cfg.speechVoice = $("cfgVoice").value || "";
+    writeLS(KEYS.CFG, cfg);
+    updateHeaderStatus();
+  }
+  $("btnSaveCfg").addEventListener("click", () => {
+    saveCfgFromUI();
+    setMsg("cfgMsg", hasCfg() ? "已儲存設定，建議按「測試連線」確認。" : "已儲存（請填妥網址與密碼以啟用同步）。", hasCfg() ? "ok" : "");
+  });
+  $("btnTestConn").addEventListener("click", async () => {
+    saveCfgFromUI();
+    if (!hasCfg()) { setMsg("cfgMsg", "請先輸入網址與通關密碼。", "err"); return; }
+    setMsg("cfgMsg", "測試連線中…", "");
+    try {
+      const data = await apiGet("ping");
+      setMsg("cfgMsg", `✅ 連線成功！單字 ${data.vocabCount} 筆｜文法 ${data.grammarCount} 條（規則ID欄位：${data.grammarHasRuleId ? "已存在" : "將於新增時自動補建"}）`, "ok");
+    } catch (e) {
+      setMsg("cfgMsg", `連線失敗：${e.message}`, "err");
+    }
+  });
+  $("btnSyncNow").addEventListener("click", () => syncAll({ silent: false }));
+  $("btnForcePull").addEventListener("click", () => syncAll({ silent: false, forcePull: true }));
+  $("cfgRate").addEventListener("change", saveCfgFromUI);
+  $("cfgVoice").addEventListener("change", saveCfgFromUI);
+  $("btnTestSpeech").addEventListener("click", () => speakText("Please provide an update before production resumes tomorrow morning."));
+
+  $("btnViewQueue").addEventListener("click", () => {
+    const lines = [];
+    Object.values(statusQ).forEach((s) => lines.push(`[狀態] ${s.word} (${s.pos})：${s.oldStatus} → ${s.newStatus}`));
+    opsQ.forEach((o) => {
+      if (o.type === "upsert_vocab") lines.push(`[單字${o.mode === "edit" ? "編輯" : "新增"}] ${o.item.word} (${o.item.pos})：${o.item.zh}`);
+      else lines.push(`[文法${o.mode === "edit" ? "編輯" : "新增"}] ${o.ruleId || o.tempId}｜${o.item.rule}`);
+    });
+    $("tmTitle").textContent = `待同步清單（共 ${lines.length} 筆）`;
+    $("tmBody").value = lines.length ? lines.join("\n") : "目前沒有待同步項目。";
+    $("textModal").classList.add("open");
+  });
+
+  $("btnExportBackup").addEventListener("click", () => {
+    const payload = { exportedAt: new Date().toISOString(), db, statusQ, opsQ, wrongLog };
+    const text = JSON.stringify(payload, null, 2);
+    try {
+      const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `toeic_pwa_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast("已匯出備份 JSON");
+    } catch (e) {
+      $("tmTitle").textContent = "備份 JSON（請手動全選複製）";
+      $("tmBody").value = text;
+      $("textModal").classList.add("open");
+    }
+  });
+
+  $("btnTriggerCsv").addEventListener("click", () => $("csvImportInput").click());
+  $("csvImportInput").addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length) handleCsvImport(e.target.files);
+    e.target.value = "";
+  });
+
+  $("btnClearCache").addEventListener("click", () => {
+    const pen = totalPendingCount();
+    const warn = pen > 0 ? `目前仍有 ${pen} 筆未同步項目！` : "";
+    if (!confirm(`${warn}確定要清除本機資料庫快取與待送佇列嗎？（不會刪除設定網址與 Google 試算表資料）`)) return;
+    db = { vocab: [], grammar: [], quiz: [], version: "", vocabHash: "", grammarHash: "", syncedAt: "" };
+    statusQ = {};
+    opsQ = [];
+    saveDB();
+    saveStatusQ();
+    saveOpsQ();
+    refreshAllViews();
+    showToast("已清除本機快取");
+  });
+
+  // Conflict modal
+  $("cfUseSheet").addEventListener("click", () => {
+    ui.lastConflicts.forEach((c) => {
+      const row = db.vocab.find((v) => v.key === c.key);
+      if (row && VALID_STATUSES.includes(c.sheetStatus)) row.status = c.sheetStatus;
+      delete statusQ[c.key];
+    });
+    saveDB();
+    saveStatusQ();
+    $("conflictModal").classList.remove("open");
+    refreshAllViews();
+    showToast("已採用試算表狀態");
+  });
+  $("cfForceLocal").addEventListener("click", () => {
+    const kset = new Set(ui.lastConflicts.map((c) => c.key));
+    $("conflictModal").classList.remove("open");
+    syncAll({ forceKeysSet: kset });
+  });
+  $("cfClose").addEventListener("click", () => $("conflictModal").classList.remove("open"));
+
+  // Text modal
+  $("tmClose").addEventListener("click", () => $("textModal").classList.remove("open"));
+  $("tmCopy").addEventListener("click", async () => {
+    const ta = $("tmBody");
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(ta.value); ok = true; }
+    } catch (e) {}
+    if (!ok) { try { ok = document.execCommand("copy"); } catch (e) {} }
+    showToast(ok ? "已複製內容" : "請手動長按拷貝");
+  });
+
+  // Online / visibility auto-sync
+  window.addEventListener("online", () => {
+    updateHeaderStatus();
+    if (cfg.autoSync && hasCfg() && totalPendingCount() > 0) syncAll({ silent: true });
+  });
+  window.addEventListener("offline", updateHeaderStatus);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && navigator.onLine && cfg.autoSync && hasCfg() && totalPendingCount() > 0) {
+      syncAll({ silent: true });
+    }
+  });
+}
+
+function registerSW() {
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}
+
+loadState();
+bindEvents();
+populateVoices();
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = populateVoices;
+refreshAllViews();
+registerSW();
+
+// 啟動時有網路且已設定連線，背景自動比對版本並補送待同步佇列
+if (hasCfg() && navigator.onLine) {
+  setTimeout(() => { syncAll({ silent: true }); }, 400);
+}
+</script>
+</body>
+</html>
