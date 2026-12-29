@@ -34,7 +34,7 @@ MANIFEST_PATH = AUDIO_DIR / "manifest.json"
 #   python generate_pwa_audio.py --voice en-US-AndrewNeural --ex-voice en-US-AvaNeural
 #   python generate_pwa_audio.py --clean               （全量同步並清掉舊的孤兒 MP3）
 # ==============================================================================
-EN_WORD_VOICE = "en-US-AriaNeural"   # 單字美式語音（可用 --list-voices 查看並替換）
+EN_WORD_VOICE = "en-US-AndrewMultilingualNeural"   # 單字美式語音（可用 --list-voices 查看並替換）
 EN_EXAMPLE_VOICE = ""                # 例句美式語音；留空 "" 代表與 EN_WORD_VOICE 相同
 EN_WORD_RATE = "-10%"                # 單字語速（清晰字典感）
 EN_EXAMPLE_RATE = "-5%"              # 例句語速（自然連貫）
