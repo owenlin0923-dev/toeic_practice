@@ -196,6 +196,11 @@
   .msg-line.err { color: #fca5a5; }
   .empty { text-align: center; padding: 28px 14px; color: var(--muted); background: var(--surface); border: 1px dashed var(--border); border-radius: 14px; font-size: 13px; line-height: 1.5; }
   .more-wrap { text-align: center; margin: 12px 0; }
+  .audio-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 10px; font-size: 12px; color: #cbd5e1; line-height: 1.5; }
+  .audio-box strong { color: #f8fafc; }
+  .prog-wrap { width: 100%; height: 7px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-top: 8px; display: none; }
+  .prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #10b981); transition: width .15s; }
+  .v-actions button.mp3-ready { border-color: #059669; color: #a7f3d0; }
 
   /* Bottom Navigation */
   .bottom-nav {
@@ -381,10 +386,18 @@
     </div>
 
     <div class="panel">
-      <h3>🔊 語音朗讀設定（Web Speech API）</h3>
+      <h3>🔊 語音朗讀設定（edge-tts MP3 ＋ 系統備援）</h3>
+      <div id="audioStatusBox" class="audio-box">正在檢查 <code>./audio/manifest.json</code>…</div>
+      <div class="field">
+        <label for="cfgAudioMode">音源模式</label>
+        <select id="cfgAudioMode">
+          <option value="mp3_first">🎧 優先播放 edge-tts MP3（缺漏自動退回系統語音）</option>
+          <option value="system">🗣️ 僅使用瀏覽器系統語音（Web Speech API）</option>
+        </select>
+      </div>
       <div class="field-row">
         <div class="field">
-          <label for="cfgRate">朗讀語速</label>
+          <label for="cfgRate">朗讀語速（MP3 與系統同步）</label>
           <select id="cfgRate">
             <option value="0.75">0.75x（慢速清晰）</option>
             <option value="0.9">0.9x（推薦背字）</option>
@@ -393,12 +406,21 @@
           </select>
         </div>
         <div class="field">
-          <label for="cfgVoice">英文語音</label>
+          <label for="cfgVoice">系統備援語音（無 MP3 時使用）</label>
           <select id="cfgVoice"><option value="">自動挑選美式 (en-US)</option></select>
         </div>
       </div>
-      <button id="btnTestSpeech" type="button">🔊 試聽美式發音</button>
-      <div class="hint">網頁版使用瀏覽器內建語音（免下載數十 MB 音檔）。如需高品質 <code>edge-tts</code> 通勤音檔，仍可搭配原本的 Python 腳本輸出 MP3／LRC。</div>
+      <div class="row">
+        <button id="btnTestSpeech" type="button">🎧 試聽美式發音</button>
+        <button id="btnReloadAudioManifest" type="button">🔄 重新偵測音檔</button>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <button id="btnPrecacheAudio" type="button" class="primary">📥 預載全部 MP3 供離線</button>
+        <button id="btnClearAudioCache" type="button" class="danger">清除音檔快取</button>
+      </div>
+      <div id="audioProgWrap" class="prog-wrap"><div id="audioProgBar" class="prog-bar"></div></div>
+      <div id="audioMsg" class="msg-line"></div>
+      <div class="hint">按需載入：單字約 6–9 KB、例句約 24–36 KB。點過的 MP3 會自動存入本機快取，下次離線也能播；新增單字尚未轉檔時會自動退回瀏覽器語音。</div>
     </div>
 
     <div class="panel">
@@ -572,7 +594,8 @@ const KEYS = {
   DB: "toeic_pwa_db_v1",
   STATUS_Q: "toeic_pwa_status_queue_v1",
   OPS_Q: "toeic_pwa_ops_queue_v1",
-  WRONG: "toeic_pwa_quiz_wrong_v1"
+  WRONG: "toeic_pwa_quiz_wrong_v1",
+  AUDIO_MANIFEST: "toeic_pwa_audio_manifest_v1"
 };
 const VALID_STATUSES = ["🔴 不熟", "🟡 模糊", "🟢 已熟"];
 const STATUS_CLASS = { "🔴 不熟": "st-red", "🟡 模糊": "st-yel", "🟢 已熟": "st-grn" };
@@ -594,11 +617,15 @@ const SPOKEN_CUES = {
 const PAGE_SIZE = 60;
 const SYNC_DEBOUNCE_MS = 1400;
 const FETCH_TIMEOUT_MS = 18000;
+const AUDIO_CACHE_NAME = "toeic-pwa-audio-v1";
 
 /* =====================================================================
  * 狀態管理
  * ===================================================================== */
-let cfg = { url: "", token: "", autoSync: true, speechRate: 1.0, speechVoice: "" };
+let cfg = { url: "", token: "", autoSync: true, speechRate: 1.0, speechVoice: "", audioMode: "mp3_first" };
+let audioManifest = null;
+let mp3Player = null;
+let audioPlaySeq = 0;
 let db = { vocab: [], grammar: [], quiz: [], version: "", vocabHash: "", grammarHash: "", syncedAt: "" };
 let statusQ = {};   // { [vocabKey]: { key, word, pos, oldStatus, newStatus, updatedAt } }
 let opsQ = [];      // [{ opId, type, mode, originalKey?, ruleId?, tempId?, item, createdAt }]
@@ -633,7 +660,10 @@ let ui = {
   vmOriginalKey: "",
   vmDupKey: "",
   gmMode: "create",
-  gmEditId: ""
+  gmEditId: "",
+  isPrecaching: false,
+  cancelPrecache: false,
+  audioManifestState: "idle" // idle | loaded | missing | file_proto
 };
 
 /* =====================================================================
@@ -719,10 +749,12 @@ function fmtTime(iso) {
 }
 
 function parseExampleEnglish(exampleText) {
-  const s = String(exampleText || "").trim();
+  let s = String(exampleText || "").trim();
   if (!s) return "";
   const idx = s.indexOf("（");
-  return (idx > 0 ? s.slice(0, idx) : s).trim();
+  if (idx > 0) s = s.slice(0, idx);
+  s = s.replace(/\([^)]*[\u4e00-\u9fff][^)]*\)/g, "").replace(/\s{2,}/g, " ").trim();
+  return s;
 }
 
 function escapeRegExp(str) {
@@ -751,6 +783,11 @@ function loadState() {
   const q = readLS(KEYS.OPS_Q, []);
   opsQ = Array.isArray(q) ? q : [];
   wrongLog = readLS(KEYS.WRONG, {}) || {};
+  const savedAM = readLS(KEYS.AUDIO_MANIFEST, null);
+  if (savedAM && typeof savedAM === "object" && (savedAM.vocab || savedAM.grammar)) {
+    audioManifest = savedAM;
+    ui.audioManifestState = "loaded";
+  }
 }
 
 function saveDB() { writeLS(KEYS.DB, db); }
@@ -801,6 +838,294 @@ function speakText(text, customRate) {
     speechSynthesis.speak(utt);
   } catch (e) {
     showToast("語音播放失敗", true);
+  }
+}
+
+
+/* =====================================================================
+ * edge-tts 獨立小 MP3 播放器（優先播放 MP3，失敗／缺漏自動退回系統語音）
+ * ===================================================================== */
+function getMp3Player() {
+  if (!mp3Player) {
+    mp3Player = new Audio();
+    mp3Player.preload = "none";
+  }
+  return mp3Player;
+}
+
+function getAudioEntryUrl(kind, refKey) {
+  if (!audioManifest || cfg.audioMode === "system" || !refKey) return "";
+  if (kind === "vocab_w") {
+    const v = audioManifest.vocab && audioManifest.vocab[refKey];
+    return (v && v.w) ? `./audio/${v.w}${v.wh ? "?v=" + encodeURIComponent(v.wh) : ""}` : "";
+  }
+  if (kind === "vocab_ex") {
+    const v = audioManifest.vocab && audioManifest.vocab[refKey];
+    return (v && v.ex) ? `./audio/${v.ex}${v.eh ? "?v=" + encodeURIComponent(v.eh) : ""}` : "";
+  }
+  if (kind === "grammar_ex") {
+    const g = audioManifest.grammar && audioManifest.grammar[refKey];
+    return (g && g.ex) ? `./audio/${g.ex}${g.eh ? "?v=" + encodeURIComponent(g.eh) : ""}` : "";
+  }
+  return "";
+}
+
+function hasMp3(kind, refKey) {
+  return Boolean(getAudioEntryUrl(kind, refKey));
+}
+
+function playAudio(kind, refKey, fallbackText, opts) {
+  opts = opts || {};
+  const seq = ++audioPlaySeq;
+  const text = String(fallbackText || "").trim();
+  const url = getAudioEntryUrl(kind, refKey);
+
+  if (!url) {
+    if (mp3Player) { try { mp3Player.pause(); } catch (e) {} }
+    speakText(text, opts.rate);
+    return;
+  }
+
+  // 停掉系統語音，避免兩邊重疊
+  if ("speechSynthesis" in window) {
+    try { speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  const player = getMp3Player();
+  const rate = Number(opts.rate || cfg.speechRate || 1.0);
+  try {
+    player.pause();
+    const absUrl = new URL(url, location.href).href;
+    if (player.dataset.currentUrl !== absUrl) {
+      player.src = url;
+      player.dataset.currentUrl = absUrl;
+    } else {
+      player.currentTime = 0;
+    }
+    player.playbackRate = rate;
+    if ("preservesPitch" in player) player.preservesPitch = true;
+    if ("webkitPreservesPitch" in player) player.webkitPreservesPitch = true;
+
+    let fellBack = false;
+    const doFallback = () => {
+      if (fellBack || seq !== audioPlaySeq) return;
+      fellBack = true;
+      if (text) speakText(text, rate);
+    };
+    player.onerror = doFallback;
+
+    // 必須於 click 事件內同步呼叫 play()，避免 iOS Safari 擋下自動播放
+    const p = player.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(doFallback);
+    }
+  } catch (e) {
+    if (seq === audioPlaySeq && text) speakText(text, rate);
+  }
+}
+
+function collectAllManifestUrls() {
+  if (!audioManifest) return [];
+  const urls = [];
+  const vMap = audioManifest.vocab || {};
+  Object.keys(vMap).forEach((k) => {
+    const e = vMap[k];
+    if (e && e.w) urls.push(`./audio/${e.w}${e.wh ? "?v=" + encodeURIComponent(e.wh) : ""}`);
+    if (e && e.ex) urls.push(`./audio/${e.ex}${e.eh ? "?v=" + encodeURIComponent(e.eh) : ""}`);
+  });
+  const gMap = audioManifest.grammar || {};
+  Object.keys(gMap).forEach((k) => {
+    const e = gMap[k];
+    if (e && e.ex) urls.push(`./audio/${e.ex}${e.eh ? "?v=" + encodeURIComponent(e.eh) : ""}`);
+  });
+  return Array.from(new Set(urls));
+}
+
+async function getAudioCacheCount() {
+  if (!("caches" in window) || !audioManifest) return { cached: 0, total: 0 };
+  const allUrls = collectAllManifestUrls();
+  if (!allUrls.length) return { cached: 0, total: 0 };
+  try {
+    const cache = await caches.open(AUDIO_CACHE_NAME);
+    const keys = await cache.keys();
+    const keySet = new Set(keys.map((r) => r.url));
+    let cached = 0;
+    allUrls.forEach((u) => {
+      if (keySet.has(new URL(u, location.href).href)) cached++;
+    });
+    return { cached, total: allUrls.length };
+  } catch (e) {
+    return { cached: 0, total: allUrls.length };
+  }
+}
+
+async function renderAudioStatusUI() {
+  const box = $("audioStatusBox");
+  if (!box) return;
+  if (location.protocol === "file:") {
+    box.innerHTML = "<strong>目前以本機 file:// 開啟</strong>：瀏覽器通常會阻擋讀取 <code>./audio/manifest.json</code>，暫自動使用系統語音；部署到 HTTPS 網頁後即會啟用 edge-tts MP3。";
+    return;
+  }
+  if (!audioManifest) {
+    box.innerHTML = "<strong>尚未偵測到 edge-tts 音檔庫</strong>（找不到 <code>./audio/manifest.json</code>），目前自動退回瀏覽器系統語音。<br>請在電腦執行 <code>generate_pwa_audio.py</code> 並上傳 <code>audio/</code> 資料夾。";
+    return;
+  }
+  const c = audioManifest.counts || {};
+  const vw = c.vocabWord != null ? c.vocabWord : Object.values(audioManifest.vocab || {}).filter((x) => x && x.w).length;
+  const ve = c.vocabExample != null ? c.vocabExample : Object.values(audioManifest.vocab || {}).filter((x) => x && x.ex).length;
+  const ge = c.grammarExample != null ? c.grammarExample : Object.values(audioManifest.grammar || {}).filter((x) => x && x.ex).length;
+  const voiceStr = audioManifest.exVoice && audioManifest.exVoice !== audioManifest.voice
+    ? `${audioManifest.voice} / ${audioManifest.exVoice}`
+    : (audioManifest.voice || "en-US");
+  const cc = await getAudioCacheCount();
+  box.innerHTML = `<strong>✅ 已啟用 edge-tts MP3 音檔庫</strong>（版本 <code>${esc(audioManifest.version || "—")}</code>）<br>` +
+    `語音：${esc(voiceStr)} ｜ 單字 ${vw}、例句 ${ve}、文法 ${ge}<br>` +
+    `本機離線快取：<strong>${cc.cached} / ${cc.total}</strong> 支 MP3`;
+}
+
+async function loadAudioManifest(silent) {
+  if (location.protocol === "file:") {
+    ui.audioManifestState = "file_proto";
+    renderAudioStatusUI();
+    return false;
+  }
+  try {
+    const res = await fetchTimeout(`./audio/manifest.json?t=${Date.now()}`, { method: "GET", cache: "no-store" });
+    if (!res || !res.ok) {
+      if (!audioManifest) ui.audioManifestState = "missing";
+      renderAudioStatusUI();
+      if (!silent) setMsg("audioMsg", "尚未找到 ./audio/manifest.json（請確認已上傳整個 audio/ 資料夾）。", "err");
+      return false;
+    }
+    const data = await res.json();
+    if (!data || typeof data !== "object" || (!data.vocab && !data.grammar)) {
+      throw new Error("manifest 格式不正確");
+    }
+    audioManifest = data;
+    ui.audioManifestState = "loaded";
+    writeLS(KEYS.AUDIO_MANIFEST, data);
+    renderAudioStatusUI();
+    renderVocab();
+    renderGrammar();
+    if (!silent) setMsg("audioMsg", `✅ 已偵測到音檔清單（版本 ${data.version || "—"}）。`, "ok");
+    return true;
+  } catch (e) {
+    if (!audioManifest) ui.audioManifestState = "missing";
+    renderAudioStatusUI();
+    if (!silent) setMsg("audioMsg", `無法讀取音檔清單：${e.message || String(e)}`, "err");
+    return false;
+  }
+}
+
+async function precacheAllAudio() {
+  if (ui.isPrecaching) {
+    ui.cancelPrecache = true;
+    return;
+  }
+  if (!("caches" in window)) {
+    setMsg("audioMsg", "此瀏覽器不支援 Cache Storage 離線快取。", "err");
+    return;
+  }
+  if (!audioManifest) {
+    const ok = await loadAudioManifest(true);
+    if (!ok || !audioManifest) {
+      setMsg("audioMsg", "尚未偵測到 audio/manifest.json，無法預載。", "err");
+      return;
+    }
+  }
+  if (!navigator.onLine) {
+    setMsg("audioMsg", "目前離線，請先連上 Wi-Fi 後再預載 MP3。", "err");
+    return;
+  }
+
+  const urls = collectAllManifestUrls();
+  if (!urls.length) {
+    setMsg("audioMsg", "音檔清單內沒有 MP3 檔案。", "err");
+    return;
+  }
+
+  ui.isPrecaching = true;
+  ui.cancelPrecache = false;
+  const btn = $("btnPrecacheAudio");
+  const progWrap = $("audioProgWrap");
+  const progBar = $("audioProgBar");
+  btn.textContent = "⏹ 取消下載";
+  btn.classList.remove("primary");
+  btn.classList.add("warn-btn");
+  progWrap.style.display = "block";
+  progBar.style.width = "0%";
+
+  let done = 0, skipped = 0, failed = 0, nextIdx = 0;
+  try {
+    const cache = await caches.open(AUDIO_CACHE_NAME);
+    const existingKeys = new Set((await cache.keys()).map((r) => r.url));
+    const concurrency = 6;
+
+    const worker = async () => {
+      while (!ui.cancelPrecache) {
+        const i = nextIdx++;
+        if (i >= urls.length) break;
+        const rel = urls[i];
+        const abs = new URL(rel, location.href).href;
+        if (existingKeys.has(abs)) {
+          skipped++;
+          done++;
+        } else {
+          try {
+            const res = await fetch(abs);
+            if (res && res.ok && res.status === 200) {
+              await cache.put(abs, res.clone());
+              existingKeys.add(abs);
+            } else {
+              failed++;
+            }
+          } catch (e) {
+            failed++;
+          }
+          done++;
+        }
+        const pct = Math.round((done / urls.length) * 100);
+        progBar.style.width = `${pct}%`;
+        if (done % 10 === 0 || done === urls.length) {
+          setMsg("audioMsg", `預載進度：${done} / ${urls.length}（已存在 ${skipped}、失敗 ${failed}）`, "");
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    if (ui.cancelPrecache) {
+      setMsg("audioMsg", `已取消預載（已完成 ${done} / ${urls.length} 支，可隨時續傳）。`, "");
+    } else if (failed > 0) {
+      setMsg("audioMsg", `預載完成：${urls.length - failed} / ${urls.length} 支（${failed} 支失敗，可再按一次補載）。`, "err");
+    } else {
+      setMsg("audioMsg", `✅ 全部 ${urls.length} 支 MP3 已離線快取完成！`, "ok");
+      showToast("📥 全部 MP3 已快取，可離線播放");
+    }
+  } finally {
+    ui.isPrecaching = false;
+    ui.cancelPrecache = false;
+    btn.textContent = "📥 預載全部 MP3 供離線";
+    btn.classList.remove("warn-btn");
+    btn.classList.add("primary");
+    renderAudioStatusUI();
+  }
+}
+
+async function clearAudioCache() {
+  if (!("caches" in window)) return;
+  if (!confirm("確定要清除本機快取的離線 MP3 音檔嗎？（不會刪除伺服器上的音檔，有網路時可再載回）")) return;
+  try {
+    await caches.delete(AUDIO_CACHE_NAME);
+    setMsg("audioMsg", "已清除本機離線 MP3 快取。", "ok");
+    showToast("已清除音檔快取");
+    if (audioManifest) {
+      // 清完順手重新把 manifest 存回 cache
+      loadAudioManifest(true);
+    } else {
+      renderAudioStatusUI();
+    }
+  } catch (e) {
+    setMsg("audioMsg", `清除失敗：${e.message || String(e)}`, "err");
   }
 }
 
@@ -1049,6 +1374,7 @@ async function syncAll(opts) {
     const stRes = await flushStatusQueue(forceKeysSet);
     const opRes = await flushOpsQueue();
     const pullRes = await pullAllDatabase(forcePull);
+    if (location.protocol !== "file:") loadAudioManifest(true);
 
     refreshAllViews();
 
@@ -1088,6 +1414,7 @@ function switchTab(name) {
   $("view" + name).classList.add("active");
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   window.scrollTo({ top: 0, behavior: "instant" });
+  if (name === "Settings") renderAudioStatusUI();
 }
 
 function uniqueSorted(arr) {
@@ -1249,8 +1576,8 @@ function renderVocab() {
         </div>
       </div>
       <div class="v-actions">
-        <button type="button" data-act="speak-w">🔊 單字</button>
-        ${v.ex ? `<button type="button" data-act="speak-ex">🔊 例句</button>` : ""}
+        <button type="button" data-act="speak-w" class="${hasMp3("vocab_w", v.key) ? "mp3-ready" : ""}">${hasMp3("vocab_w", v.key) ? "🎧" : "🔊"} 單字</button>
+        ${v.ex ? `<button type="button" data-act="speak-ex" class="${hasMp3("vocab_ex", v.key) ? "mp3-ready" : ""}">${hasMp3("vocab_ex", v.key) ? "🎧" : "🔊"} 例句</button>` : ""}
         <button type="button" data-act="edit">✏️ 編輯</button>
       </div>
       <div class="status-group">
@@ -1273,8 +1600,8 @@ function renderVocab() {
       const btn = e.target.closest("[data-act]");
       if (!btn) return;
       const act = btn.dataset.act;
-      if (act === "speak-w") speakText(SPOKEN_CUES[key] || item.word);
-      else if (act === "speak-ex") speakText(item.ex);
+      if (act === "speak-w") playAudio("vocab_w", key, SPOKEN_CUES[key] || item.word);
+      else if (act === "speak-ex") playAudio("vocab_ex", key, item.ex);
       else if (act === "edit") openVocabModal("edit", item);
       else if (act === "status") setVocabStatus(key, btn.dataset.st);
       else if (act === "reveal" && ui.hideZh) cardEl.classList.toggle("reveal");
@@ -1317,8 +1644,8 @@ function renderFlashcard(filtered) {
         <div class="flash-word">${esc(item.word)}</div>
         <div class="flash-meta">${esc([item.pos, item.ipa].filter(Boolean).join(" "))}</div>
         <div style="margin-top:10px; display:flex; justify-content:center; gap:6px; flex-wrap:wrap;">
-          <button id="flSpeakW" type="button">🔊 單字</button>
-          ${item.ex ? `<button id="flSpeakEx" type="button">🔊 例句</button>` : ""}
+          <button id="flSpeakW" type="button" class="${hasMp3("vocab_w", item.key) ? "mp3-ready" : ""}">${hasMp3("vocab_w", item.key) ? "🎧" : "🔊"} 單字</button>
+          ${item.ex ? `<button id="flSpeakEx" type="button" class="${hasMp3("vocab_ex", item.key) ? "mp3-ready" : ""}">${hasMp3("vocab_ex", item.key) ? "🎧" : "🔊"} 例句</button>` : ""}
           ${cue ? `<span class="tag cue">提示：${esc(cue)}</span>` : ""}
           ${item.batch ? `<span class="tag">${esc(item.batch)}</span>` : ""}
         </div>
@@ -1344,8 +1671,8 @@ function renderFlashcard(filtered) {
     ui.flashFlipped = !ui.flashFlipped;
     renderFlashcard(filtered);
   });
-  $("flSpeakW").addEventListener("click", () => speakText(cue || item.word));
-  if ($("flSpeakEx")) $("flSpeakEx").addEventListener("click", () => speakText(item.ex));
+  $("flSpeakW").addEventListener("click", () => playAudio("vocab_w", item.key, cue || item.word));
+  if ($("flSpeakEx")) $("flSpeakEx").addEventListener("click", () => playAudio("vocab_ex", item.key, item.ex));
   $("flEdit").addEventListener("click", () => openVocabModal("edit", item));
   $("flShuffle").addEventListener("click", () => {
     for (let i = ui.flashList.length - 1; i > 0; i--) {
@@ -1430,7 +1757,7 @@ function renderGrammar() {
         ${g.trap ? `<div class="g-sec"><div class="g-label">考點備註與陷阱提醒</div><div class="g-val trap">${esc(g.trap)}</div></div>` : ""}
         ${g.example ? `<div class="g-sec"><div class="g-label">多益範例與解析</div><div class="g-val">${esc(g.example)}</div></div>` : ""}
         <div class="v-actions" style="margin-top:10px;">
-          ${engEx ? `<button type="button" data-gact="speak">🔊 朗讀英文例句</button>` : ""}
+          ${engEx ? `<button type="button" data-gact="speak" class="${hasMp3("grammar_ex", g.id) ? "mp3-ready" : ""}">${hasMp3("grammar_ex", g.id) ? "🎧" : "🔊"} 朗讀英文例句</button>` : ""}
           <button type="button" data-gact="edit">✏️ 編輯規則</button>
         </div>
       </div>
@@ -1451,7 +1778,7 @@ function renderGrammar() {
         ui.gOpenAll = false;
         renderGrammar();
       } else if (act === "speak") {
-        speakText(parseExampleEnglish(item.example));
+        playAudio("grammar_ex", gid, parseExampleEnglish(item.example));
       } else if (act === "edit") {
         openGrammarModal("edit", item);
       }
@@ -1766,6 +2093,8 @@ function buildClozeItem(target, allVocab) {
     ref: target.key,
     prompt: blanked,
     speak: target.ex,
+    audioKind: "vocab_ex",
+    audioRef: target.key,
     sub: `${target.pos || ""} ${target.category ? "｜" + target.category : ""}`.trim(),
     options: shuffle([ansText].concat(picks)),
     answer: ansText,
@@ -1782,6 +2111,8 @@ function buildEn2ZhItem(target, allVocab) {
     ref: target.key,
     prompt: target.word,
     speak: SPOKEN_CUES[target.key] || target.word,
+    audioKind: "vocab_w",
+    audioRef: target.key,
     sub: [target.pos, target.ipa].filter(Boolean).join(" "),
     options: shuffle([target.zh].concat(distractors.map((d) => d.zh))),
     answer: target.zh,
@@ -1800,6 +2131,8 @@ function buildGrammarMatchItem(target, allGrammar) {
     ref: target.id,
     prompt: `提示（${target.unit}・${target.topic}）：\n${cue}`,
     speak: parseExampleEnglish(target.example),
+    audioKind: "grammar_ex",
+    audioRef: target.id,
     sub: `請選出對應的規則／關鍵字`,
     options: shuffle([target.rule].concat(dist.map((d) => d.rule))),
     answer: target.rule,
@@ -1895,7 +2228,7 @@ function renderQuizQuestion() {
       </div>
       ${q.sub ? `<div style="font-size:12px; color:#93c5fd; margin-bottom:6px;">${esc(q.sub)}</div>` : ""}
       <div class="q-stem">${esc(q.prompt)}</div>
-      ${q.speak ? `<button id="qSpeakBtn" type="button" style="margin-bottom:10px; font-size:12px;">🔊 朗讀</button>` : ""}
+      ${q.speak ? `<button id="qSpeakBtn" type="button" style="margin-bottom:10px; font-size:12px;">${hasMp3(q.audioKind, q.audioRef) ? "🎧" : "🔊"} 朗讀</button>` : ""}
       <div id="qOpts">
         ${q.options.map((opt, idx) => `<button type="button" class="opt-btn" data-opt="${idx}">${String.fromCharCode(65 + idx)}. ${esc(opt)}</button>`).join("")}
       </div>
@@ -1906,7 +2239,7 @@ function renderQuizQuestion() {
       </div>
     </div>`;
 
-  if ($("qSpeakBtn")) $("qSpeakBtn").addEventListener("click", () => speakText(q.speak));
+  if ($("qSpeakBtn")) $("qSpeakBtn").addEventListener("click", () => playAudio(q.audioKind, q.audioRef, q.speak));
   $("qQuit").addEventListener("click", () => {
     $("qPlay").style.display = "none";
     $("qSetup").style.display = "block";
@@ -2177,16 +2510,21 @@ function bindEvents() {
   $("cfgToken").value = cfg.token || "";
   $("cfgAutoSync").checked = cfg.autoSync !== false;
   $("cfgRate").value = String(cfg.speechRate || 1.0);
+  $("cfgAudioMode").value = cfg.audioMode || "mp3_first";
   $("cfgShowToken").addEventListener("change", (e) => { $("cfgToken").type = e.target.checked ? "text" : "password"; });
 
   function saveCfgFromUI() {
     cfg.url = $("cfgUrl").value.trim();
     cfg.token = $("cfgToken").value.trim();
     cfg.autoSync = $("cfgAutoSync").checked;
+    cfg.audioMode = $("cfgAudioMode").value || "mp3_first";
     cfg.speechRate = Number($("cfgRate").value || 1.0);
     cfg.speechVoice = $("cfgVoice").value || "";
     writeLS(KEYS.CFG, cfg);
     updateHeaderStatus();
+    renderVocab();
+    renderGrammar();
+    renderAudioStatusUI();
   }
   $("btnSaveCfg").addEventListener("click", () => {
     saveCfgFromUI();
@@ -2205,9 +2543,17 @@ function bindEvents() {
   });
   $("btnSyncNow").addEventListener("click", () => syncAll({ silent: false }));
   $("btnForcePull").addEventListener("click", () => syncAll({ silent: false, forcePull: true }));
+  $("cfgAudioMode").addEventListener("change", saveCfgFromUI);
   $("cfgRate").addEventListener("change", saveCfgFromUI);
   $("cfgVoice").addEventListener("change", saveCfgFromUI);
-  $("btnTestSpeech").addEventListener("click", () => speakText("Please provide an update before production resumes tomorrow morning."));
+  $("btnReloadAudioManifest").addEventListener("click", () => loadAudioManifest(false));
+  $("btnPrecacheAudio").addEventListener("click", precacheAllAudio);
+  $("btnClearAudioCache").addEventListener("click", clearAudioCache);
+  $("btnTestSpeech").addEventListener("click", () => {
+    const sampleKey = (audioManifest && audioManifest.vocab && audioManifest.vocab["update||n."]) ? "update||n."
+      : ((audioManifest && audioManifest.vocab && Object.keys(audioManifest.vocab)[0]) || "");
+    playAudio("vocab_ex", sampleKey, "Please provide an update before production resumes tomorrow morning.");
+  });
 
   $("btnViewQueue").addEventListener("click", () => {
     const lines = [];
@@ -2318,6 +2664,8 @@ bindEvents();
 populateVoices();
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = populateVoices;
 refreshAllViews();
+renderAudioStatusUI();
+loadAudioManifest(true);
 registerSW();
 
 // 啟動時有網路且已設定連線，背景自動比對版本並補送待同步佇列
