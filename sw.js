@@ -1,11 +1,13 @@
 /**
- * 多益隨身練 Service Worker (v3)
+ * 多益隨身練 Service Worker (v4)
  * - SHELL_CACHE：快取 PWA 外殼（index.html / manifest / icons），更新版本時只清舊外殼
+ * - DATA_CACHE：獨立保存唯讀共享字庫 data/library.json（network-first，離線自動退回快取）
  * - AUDIO_CACHE：獨立保存 edge-tts MP3（升級介面不遺失離線音檔）
  * - 支援 iOS Safari HTML5 <audio> 必須的 HTTP 206 Range 回應切片
  * - 絕不快取 script.google.com 等跨網域 API 呼叫
  */
-const SHELL_CACHE = "toeic-pwa-shell-v3";
+const SHELL_CACHE = "toeic-pwa-shell-v4";
+const DATA_CACHE = "toeic-pwa-data-v1";
 const AUDIO_CACHE = "toeic-pwa-audio-v1";
 const APP_SHELL = [
   "./",
@@ -28,7 +30,7 @@ self.addEventListener("activate", (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((k) => k !== SHELL_CACHE && k !== AUDIO_CACHE)
+          .filter((k) => k !== SHELL_CACHE && k !== DATA_CACHE && k !== AUDIO_CACHE)
           .map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
@@ -111,6 +113,22 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // 唯讀共享字庫採 network-first，確保新增單字／文法後重新開啟就能抓到新版，離線時自動退回快取
+  if (url.pathname.endsWith("/data/library.json")) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(DATA_CACHE).then((cache) => cache.put(url.origin + url.pathname, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(url.origin + url.pathname))
+    );
+    return;
+  }
 
   // 音檔索引檔採 network-first，確保新上傳的 audio/manifest.json 即時生效
   if (url.pathname.endsWith("/audio/manifest.json")) {

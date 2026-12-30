@@ -254,6 +254,21 @@
   .modal h3 { margin: 0 0 8px; font-size: 16px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   .dup-alert { margin: 8px 0; padding: 9px 11px; border-radius: 10px; background: #451a03; border: 1px solid #f59e0b; color: #fde68a; font-size: 12px; line-height: 1.45; }
+  body.mode-shared .owner-only { display: none !important; }
+  body.mode-owner .shared-only { display: none !important; }
+  .pill.shared { background: #1e3a8a; color: #dbeafe; }
+  .shared-banner {
+    background: linear-gradient(135deg, #064e3b, #0f172a);
+    border: 1px solid #10b981; border-radius: 14px; padding: 11px 13px; margin-bottom: 12px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    font-size: 12.5px; color: #d1fae5; line-height: 1.5;
+  }
+  .shared-banner button { background: transparent; border: 1px solid rgba(167,243,208,.4); color: #a7f3d0; padding: 3px 8px; font-size: 11px; flex-shrink: 0; }
+  details.owner-details summary { cursor: pointer; font-weight: 700; font-size: 14px; color: #e2e8f0; list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 2px 0; }
+  details.owner-details summary::-webkit-details-marker { display: none; }
+  details.owner-details summary::after { content: "▼ 展開"; font-size: 11px; color: var(--muted); font-weight: 600; }
+  details.owner-details[open] summary::after { content: "▲ 收合"; }
+  details.owner-details .details-body { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
 </style>
 </head>
 <body>
@@ -265,17 +280,17 @@
       <span id="syncPill" class="pill">未設定</span>
     </div>
     <div class="top-actions">
-      <button id="btnTopSync" class="primary" title="立即同步">🔄 同步</button>
+      <button id="btnTopSync" class="primary owner-only" title="立即同步 Google 試算表">🔄 同步</button>
+      <button id="btnTopRefreshShared" class="primary shared-only" title="檢查最新共享題庫與音檔">🔄 更新</button>
       <button id="btnTopCfg" class="ghost" title="設定">⚙️</button>
     </div>
   </div>
 </header>
 
 <main class="container">
-  <div id="setupBanner" class="setup-banner" style="display:none;">
-    <h3>👋 歡迎使用《多益隨身練》PWA</h3>
-    <p>首次使用請先到「設定」貼上你的 Apps Script <strong>Web App 網址（/exec）</strong> 與 <strong>通關密碼（SYNC_TOKEN）</strong>，即可直接同步《多益單字表》的 312+ 單字與 45+ 文法規則，支援離線練習與網頁內直接新增／編輯。</p>
-    <button id="btnBannerGoCfg" class="primary">前往設定連線</button>
+  <div id="sharedBanner" class="shared-banner shared-only" style="display:none;">
+    <div><strong>👋 唯讀共享模式</strong>：免密碼即可直接聽 <code>edge-tts</code> 發音、閃卡、自動連播與測驗。紅／黃／綠熟悉度與錯題只會存在你自己的手機上，不會更動原作者的試算表。</div>
+    <button id="btnDismissSharedBanner" type="button">知道了</button>
   </div>
 
   <!-- TAB 1: VOCABULARY -->
@@ -283,14 +298,14 @@
     <div class="toolbar">
       <div class="row">
         <input id="vSearch" class="search-input" type="search" placeholder="搜尋單字、中文、例句、音標…">
-        <button id="btnAddVocab" class="success">＋ 新增</button>
+        <button id="btnAddVocab" class="success owner-only">＋ 新增</button>
       </div>
       <div class="row">
         <button class="flt-btn on" data-vflt="all">全部 <span id="vcAll">0</span></button>
         <button class="flt-btn red" data-vflt="🔴 不熟">🔴 <span id="vcRed">0</span></button>
         <button class="flt-btn yel" data-vflt="🟡 模糊">🟡 <span id="vcYel">0</span></button>
         <button class="flt-btn grn" data-vflt="🟢 已熟">🟢 <span id="vcGrn">0</span></button>
-        <button class="flt-btn" data-vflt="pending">待同步 <span id="vcPen">0</span></button>
+        <button class="flt-btn owner-only" data-vflt="pending">待同步 <span id="vcPen">0</span></button>
       </div>
       <div class="row">
         <select id="vBatch" class="ctrl-sel"><option value="">全部來源批次</option></select>
@@ -316,7 +331,7 @@
     <div class="toolbar">
       <div class="row">
         <input id="gSearch" class="search-input" type="search" placeholder="搜尋 規則ID、主題、關鍵字、陷阱、範例…">
-        <button id="btnAddGrammar" class="success">＋ 新增</button>
+        <button id="btnAddGrammar" class="success owner-only">＋ 新增</button>
       </div>
       <div class="row" id="gUnitBar"></div>
       <div class="row">
@@ -377,40 +392,25 @@
   <!-- TAB 4: SETTINGS & SYNC -->
   <section id="viewSettings" class="view">
     <div class="panel">
-      <h3>📊 資料庫狀態</h3>
+      <h3 id="dbPanelTitle">📊 字庫與進度狀態</h3>
       <div class="stat-grid">
         <div class="stat-box"><div id="stVocab" class="stat-num">0</div><div class="stat-lbl">單字 (Vocabulary)</div></div>
         <div class="stat-box"><div id="stGrammar" class="stat-num">0</div><div class="stat-lbl">文法 (Grammar)</div></div>
-        <div class="stat-box"><div id="stPending" class="stat-num">0</div><div class="stat-lbl">待同步項目</div></div>
-        <div class="stat-box"><div id="stVer" class="stat-num" style="font-size:14px; padding-top:4px;">—</div><div class="stat-lbl">資料庫版本</div></div>
+        <div class="stat-box owner-only"><div id="stPending" class="stat-num">0</div><div class="stat-lbl">待同步項目</div></div>
+        <div class="stat-box shared-only"><div id="stMastered" class="stat-num">0</div><div class="stat-lbl">本機已熟 🟢</div></div>
+        <div class="stat-box"><div id="stVer" class="stat-num" style="font-size:14px; padding-top:4px;">—</div><div class="stat-lbl">字庫版本</div></div>
       </div>
-      <div id="stLastSync" class="hint">尚未同步。</div>
-      <div class="row" style="margin-top:10px;">
+      <div id="stLastSync" class="hint">尚未載入字庫。</div>
+      <div class="row owner-only" style="margin-top:10px;">
         <button id="btnSyncNow" class="primary">☁️ 立即雙向同步</button>
         <button id="btnForcePull">↓ 強制重抓全部</button>
         <button id="btnViewQueue" class="ghost">檢視待送清單</button>
       </div>
+      <div class="row shared-only" style="margin-top:10px;">
+        <button id="btnRefreshShared" class="primary">🔄 更新最新共享字庫</button>
+        <button id="btnResetGuestProg" class="danger">↺ 重設本機進度</button>
+      </div>
       <div id="syncMsg" class="msg-line"></div>
-    </div>
-
-    <div class="panel">
-      <h3>🔗 Google Apps Script 連線設定</h3>
-      <div class="field">
-        <label for="cfgUrl">Web App 網址（結尾為 /exec）</label>
-        <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="cfgToken">通關密碼（SYNC_TOKEN）</label>
-        <input id="cfgToken" type="password" placeholder="輸入與 Code.gs 相同的密碼" autocomplete="off">
-      </div>
-      <label class="check-row"><input id="cfgShowToken" type="checkbox"> 顯示密碼</label>
-      <label class="check-row"><input id="cfgAutoSync" type="checkbox" checked> 有網路時自動同步變更（離線恢復連線自動補送）</label>
-      <div class="row">
-        <button id="btnSaveCfg" class="primary">儲存設定</button>
-        <button id="btnTestConn">測試連線</button>
-      </div>
-      <div id="cfgMsg" class="msg-line"></div>
-      <div class="hint">安全性提醒：網址與密碼只會保存在你這台裝置的瀏覽器本機儲存空間，不會寫死在網頁原始碼中。</div>
     </div>
 
     <div class="panel">
@@ -454,16 +454,46 @@
     </div>
 
     <div class="panel">
-      <h3>💾 備份與本機匯入</h3>
+      <details id="ownerDetails" class="owner-details">
+        <summary>🔐 擁有者雲端同步設定（Google Sheets・一般訪客免填）</summary>
+        <div class="details-body">
+          <div class="hint" style="margin-bottom:10px;">共享模式下所有訪客都不需要密碼，進度會各自留在自己的手機。只有你自己（想把變更雙向寫回 Google 試算表）才需要在這台裝置填入部署網址與通關密碼。</div>
+          <div class="field">
+            <label for="cfgUrl">Web App 網址（結尾為 /exec）</label>
+            <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="cfgToken">通關密碼（SYNC_TOKEN）</label>
+            <input id="cfgToken" type="password" placeholder="輸入與 PwaApi.gs 相同的密碼" autocomplete="off">
+          </div>
+          <label class="check-row"><input id="cfgShowToken" type="checkbox"> 顯示密碼</label>
+          <label class="check-row"><input id="cfgAutoSync" type="checkbox" checked> 有網路時自動同步變更（離線恢復連線自動補送）</label>
+          <div class="row">
+            <button id="btnSaveCfg" class="primary">儲存並啟用擁有者模式</button>
+            <button id="btnTestConn">測試連線</button>
+            <button id="btnLogoutOwner" class="danger owner-only">登出（切回唯讀共享）</button>
+          </div>
+          <div id="cfgMsg" class="msg-line"></div>
+          <div class="hint">安全性提醒：網址與密碼只會保存在你這台裝置的瀏覽器本機儲存空間，不會寫死在網頁原始碼中。</div>
+        </div>
+      </details>
+    </div>
+
+    <div class="panel">
+      <h3>💾 備份與本機資料</h3>
       <div class="row">
-        <button id="btnExportBackup">匯出備份 JSON</button>
+        <button id="btnExportBackup">匯出我的進度／備份 JSON</button>
+        <label style="display:inline-block;" class="shared-only">
+          <input id="progressImportInput" type="file" accept=".json" style="display:none;">
+          <button id="btnImportProgress" type="button">匯入進度 JSON</button>
+        </label>
         <label style="display:inline-block;">
           <input id="csvImportInput" type="file" accept=".csv" multiple style="display:none;">
           <button id="btnTriggerCsv" type="button">匯入 CSV 離線預覽</button>
         </label>
         <button id="btnClearCache" class="danger">清除本機快取</button>
       </div>
-      <div class="hint">iPhone 加入主畫面：用 <strong>Safari</strong> 開啟本站網址 → 點「分享」→「加入主畫面」，即可全螢幕啟動並支援離線快取。</div>
+      <div class="hint">iPhone 加入主畫面：用 <strong>Safari</strong> 開啟本站網址 → 點「分享」→「加入主畫面」，即可全螢幕啟動並支援離線快取。換手機前可先點「匯出我的進度 JSON」備份紅黃綠紀錄與錯題。</div>
     </div>
   </section>
 </main>
@@ -693,7 +723,10 @@ const KEYS = {
   STATUS_Q: "toeic_pwa_status_queue_v1",
   OPS_Q: "toeic_pwa_ops_queue_v1",
   WRONG: "toeic_pwa_quiz_wrong_v1",
-  AUDIO_MANIFEST: "toeic_pwa_audio_manifest_v1"
+  AUDIO_MANIFEST: "toeic_pwa_audio_manifest_v1",
+  SHARED_DB: "toeic_pwa_shared_db_v1",
+  GUEST_STATUS: "toeic_pwa_guest_status_v1",
+  SHARED_BANNER_DISMISSED: "toeic_pwa_shared_banner_dismissed_v1"
 };
 const VALID_STATUSES = ["🔴 不熟", "🟡 模糊", "🟢 已熟"];
 const STATUS_CLASS = { "🔴 不熟": "st-red", "🟡 模糊": "st-yel", "🟢 已熟": "st-grn" };
@@ -756,6 +789,7 @@ let db = { vocab: [], grammar: [], quiz: [], version: "", vocabHash: "", grammar
 let statusQ = {};   // { [vocabKey]: { key, word, pos, oldStatus, newStatus, updatedAt } }
 let opsQ = [];      // [{ opId, type, mode, originalKey?, ruleId?, tempId?, item, createdAt }]
 let wrongLog = {};  // { [itemKey]: { kind, ref, wrongCount, lastAt } }
+let guestStatus = {}; // { [vocabKey]: '🔴 不熟' | '🟡 模糊' | '🟢 已熟' }（唯讀共享模式本機進度）
 
 let ui = {
   tab: "Vocab",
@@ -845,8 +879,18 @@ function hasCfg() {
   return Boolean(cfg.url && cfg.token);
 }
 
+function isOwnerMode() {
+  return hasCfg();
+}
+
+function applyModeClass() {
+  const owner = isOwnerMode();
+  document.body.classList.toggle("mode-owner", owner);
+  document.body.classList.toggle("mode-shared", !owner);
+}
+
 function totalPendingCount() {
-  return Object.keys(statusQ).length + opsQ.length;
+  return isOwnerMode() ? (Object.keys(statusQ).length + opsQ.length) : 0;
 }
 
 function showToast(msg, isErr) {
@@ -893,9 +937,23 @@ function nextTempRuleId(unit) {
   return `TMP-${prefix}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
 }
 
+function applyGuestStatusToDB() {
+  db.vocab.forEach((v) => {
+    const st = guestStatus[v.key];
+    v.status = VALID_STATUSES.includes(st) ? st : "🔴 不熟";
+  });
+}
+
 function loadState() {
   cfg = Object.assign(cfg, readLS(KEYS.CFG, {}));
-  const savedDb = readLS(KEYS.DB, null);
+  guestStatus = readLS(KEYS.GUEST_STATUS, {}) || {};
+  statusQ = readLS(KEYS.STATUS_Q, {}) || {};
+  const q = readLS(KEYS.OPS_Q, []);
+  opsQ = Array.isArray(q) ? q : [];
+  wrongLog = readLS(KEYS.WRONG, {}) || {};
+
+  const dbKey = isOwnerMode() ? KEYS.DB : KEYS.SHARED_DB;
+  const savedDb = readLS(dbKey, null);
   if (savedDb && typeof savedDb === "object") {
     db.vocab = Array.isArray(savedDb.vocab) ? savedDb.vocab : [];
     db.grammar = Array.isArray(savedDb.grammar) ? savedDb.grammar : [];
@@ -904,19 +962,39 @@ function loadState() {
     db.vocabHash = savedDb.vocabHash || "";
     db.grammarHash = savedDb.grammarHash || "";
     db.syncedAt = savedDb.syncedAt || "";
+  } else {
+    db = { vocab: [], grammar: [], quiz: [], version: "", vocabHash: "", grammarHash: "", syncedAt: "" };
   }
-  statusQ = readLS(KEYS.STATUS_Q, {}) || {};
-  const q = readLS(KEYS.OPS_Q, []);
-  opsQ = Array.isArray(q) ? q : [];
-  wrongLog = readLS(KEYS.WRONG, {}) || {};
+  if (!isOwnerMode()) applyGuestStatusToDB();
+
   const savedAM = readLS(KEYS.AUDIO_MANIFEST, null);
   if (savedAM && typeof savedAM === "object" && (savedAM.vocab || savedAM.grammar)) {
     audioManifest = savedAM;
     ui.audioManifestState = "loaded";
   }
+  applyModeClass();
 }
 
-function saveDB() { writeLS(KEYS.DB, db); }
+function saveDB() {
+  if (isOwnerMode()) {
+    writeLS(KEYS.DB, db);
+  } else {
+    const stripped = {
+      vocab: db.vocab.map((v) => {
+        const { status, ...rest } = v;
+        return rest;
+      }),
+      grammar: db.grammar,
+      quiz: [],
+      version: db.version,
+      vocabHash: db.vocabHash,
+      grammarHash: db.grammarHash,
+      syncedAt: db.syncedAt
+    };
+    writeLS(KEYS.SHARED_DB, stripped);
+  }
+}
+function saveGuestStatus() { writeLS(KEYS.GUEST_STATUS, guestStatus); }
 function saveStatusQ() { writeLS(KEYS.STATUS_Q, statusQ); }
 function saveOpsQ() { writeLS(KEYS.OPS_Q, opsQ); }
 function saveWrong() { writeLS(KEYS.WRONG, wrongLog); }
@@ -1907,15 +1985,90 @@ async function apiPost(bodyObj) {
 /* =====================================================================
  * 離線安全合併與雙向同步引擎
  * ===================================================================== */
+
+async function loadSharedLibrary(opts) {
+  opts = opts || {};
+  const silent = Boolean(opts.silent);
+  if (isOwnerMode()) return false;
+  if (location.protocol === "file:") {
+    if (!silent) setMsg("syncMsg", "目前以本機 file:// 開啟，瀏覽器會阻擋讀取 data/library.json；請透過 HTTPS 網址開啟，或使用下方「匯入 CSV 離線預覽」。", "err");
+    return false;
+  }
+  if (!navigator.onLine) {
+    if (!silent) showToast("目前離線，已顯示本機快取的共享字庫", true);
+    updateHeaderStatus();
+    return false;
+  }
+  if (!silent) setMsg("syncMsg", "正在檢查最新共享字庫…", "");
+  try {
+    const res = await fetchTimeout(`./data/library.json?t=${Date.now()}`, { method: "GET", cache: "no-store" });
+    if (!res || !res.ok) {
+      throw new Error(`找不到 ./data/library.json（HTTP ${res ? res.status : "?"}）`);
+    }
+    const data = await res.json();
+    if (!data || !Array.isArray(data.vocab)) {
+      throw new Error("data/library.json 格式不正確");
+    }
+    const prevVer = db.version;
+    const changed = !prevVer || prevVer !== data.version || db.vocab.length !== data.vocab.length || db.grammar.length !== (data.grammar || []).length;
+
+    db.vocab = data.vocab.map((v) => ({
+      key: v.key || makeVocabKey(v.word, v.pos),
+      category: v.category || "",
+      word: v.word || "",
+      pos: v.pos || "",
+      posKey: v.posKey || primaryPos(v.pos),
+      ipa: v.ipa || "",
+      zh: v.zh || "",
+      ex: v.ex || "",
+      exzh: v.exzh || "",
+      batch: v.batch || "",
+      status: "🔴 不熟"
+    }));
+    db.grammar = Array.isArray(data.grammar) ? data.grammar : [];
+    db.quiz = [];
+    db.version = data.version || "";
+    db.syncedAt = data.updatedAt || new Date().toISOString();
+    applyGuestStatusToDB();
+    saveDB();
+    loadAudioManifest(true);
+    refreshAllViews();
+
+    if (changed) {
+      setMsg("syncMsg", `✅ 已載入最新共享字庫（單字 ${db.vocab.length} 筆｜文法 ${db.grammar.length} 條，個人進度已保留）。`, "ok");
+      if (!silent || prevVer) showToast(`已更新字庫（${db.vocab.length} 字／${db.grammar.length} 文法）`);
+    } else {
+      setMsg("syncMsg", "✅ 目前已是最新共享字庫。", "ok");
+      if (!silent) showToast("共享字庫已是最新");
+    }
+    return true;
+  } catch (err) {
+    const msg = (err && err.name === "AbortError") ? "連線逾時" : (err.message || String(err));
+    if (!silent) {
+      setMsg("syncMsg", `無法載入共享字庫：${msg}`, "err");
+      showToast(`載入字庫失敗：${msg}`, true);
+    }
+    return false;
+  }
+}
+
 function updateHeaderStatus() {
+  applyModeClass();
+  const owner = isOwnerMode();
   const pill = $("syncPill");
   const pen = totalPendingCount();
-  pill.classList.remove("online", "offline", "syncing", "dirty");
-  if (ui.isSyncing) {
+  pill.classList.remove("online", "offline", "syncing", "dirty", "shared");
+  if (!owner) {
+    if (!navigator.onLine) {
+      pill.textContent = "唯讀共享｜離線";
+      pill.classList.add("offline");
+    } else {
+      pill.textContent = "唯讀共享｜本機進度";
+      pill.classList.add("shared");
+    }
+  } else if (ui.isSyncing) {
     pill.textContent = "同步中…";
     pill.classList.add("syncing");
-  } else if (!hasCfg()) {
-    pill.textContent = pen > 0 ? `未設連線｜待送 ${pen}` : "未設定連線";
   } else if (!navigator.onLine) {
     pill.textContent = pen > 0 ? `離線｜待送 ${pen}` : "離線模式";
     pill.classList.add("offline");
@@ -1923,18 +2076,26 @@ function updateHeaderStatus() {
     pill.textContent = `待同步 ${pen}`;
     pill.classList.add("dirty");
   } else {
-    pill.textContent = "線上已連線";
+    pill.textContent = "擁有者｜已連線";
     pill.classList.add("online");
   }
 
   $("btnTopSync").disabled = ui.isSyncing;
-  $("setupBanner").style.display = (!hasCfg() && db.vocab.length === 0 && db.grammar.length === 0) ? "block" : "none";
+  const dismissed = readLS(KEYS.SHARED_BANNER_DISMISSED, false);
+  $("sharedBanner").style.display = (!owner && !dismissed) ? "flex" : "none";
+  $("dbPanelTitle").textContent = owner ? "📊 資料庫狀態（擁有者雲端同步）" : "📊 共享字庫與本機進度";
 
   $("stVocab").textContent = db.vocab.length;
   $("stGrammar").textContent = db.grammar.length;
   $("stPending").textContent = pen;
+  const masteredCnt = db.vocab.filter((v) => v.status === "🟢 已熟").length;
+  if ($("stMastered")) $("stMastered").textContent = masteredCnt;
   $("stVer").textContent = db.version ? db.version.slice(0, 8) : "—";
-  $("stLastSync").textContent = `最後同步：${fmtTime(db.syncedAt)}` + (db.quiz.length ? ` ｜ 雲端題庫 ${db.quiz.length} 題` : "");
+  if (owner) {
+    $("stLastSync").textContent = `最後同步：${fmtTime(db.syncedAt)}` + (db.quiz.length ? ` ｜ 雲端題庫 ${db.quiz.length} 題` : "");
+  } else {
+    $("stLastSync").textContent = `字庫版本時間：${fmtTime(db.syncedAt)}（免密碼唯讀共享・進度只存本機）`;
+  }
 }
 
 function scheduleAutoSync() {
@@ -1970,11 +2131,13 @@ function applyPendingOverlaysToDB() {
 }
 
 function isVocabPending(key) {
+  if (!isOwnerMode()) return false;
   if (statusQ[key]) return true;
   return opsQ.some((op) => op.type === "upsert_vocab" && (op.originalKey === key || makeVocabKey(op.item.word, op.item.pos) === key));
 }
 
 function isGrammarPending(id) {
+  if (!isOwnerMode()) return false;
   return opsQ.some((op) => op.type === "upsert_grammar" && (op.ruleId === id || op.tempId === id));
 }
 
@@ -2210,9 +2373,18 @@ function getFilteredVocab() {
 function setVocabStatus(key, newStatus) {
   const item = db.vocab.find((v) => v.key === key);
   if (!item || !VALID_STATUSES.includes(newStatus)) return;
-  const oldStatus = statusQ[key] ? statusQ[key].oldStatus : item.status;
   if (item.status === newStatus) return;
 
+  if (!isOwnerMode()) {
+    item.status = newStatus;
+    guestStatus[key] = newStatus;
+    saveGuestStatus();
+    renderVocab();
+    updateHeaderStatus();
+    return;
+  }
+
+  const oldStatus = statusQ[key] ? statusQ[key].oldStatus : item.status;
   item.status = newStatus;
   if (newStatus === oldStatus) {
     delete statusQ[key];
@@ -2270,7 +2442,7 @@ function renderVocab() {
   $("vFlash").style.display = "none";
 
   if (db.vocab.length === 0) {
-    $("vList").innerHTML = `<div class="empty">目前沒有單字資料。<br>請到「設定」連線 Google Sheets 同步，或按上方「＋ 新增」建立第一筆單字。</div>`;
+    $("vList").innerHTML = isOwnerMode() ? `<div class="empty">目前沒有單字資料。<br>請到「設定」按「立即雙向同步」，或按上方「＋ 新增」建立第一筆單字。</div>` : `<div class="empty">正在載入共享字庫，或尚未找到 <code>./data/library.json</code>。<br>請點右上角「🔄 更新」重試，或到「設定」使用「匯入 CSV 離線預覽」。</div>`;
     $("vMoreWrap").style.display = "none";
     return;
   }
@@ -2303,7 +2475,7 @@ function renderVocab() {
         <button type="button" data-act="speak-w" class="${hasMp3("vocab_w", v.key) ? "mp3-ready" : ""}">${hasMp3("vocab_w", v.key) ? "🎧" : "🔊"} 單字</button>
         ${v.ex ? `<button type="button" data-act="speak-ex" class="${hasMp3("vocab_ex", v.key) ? "mp3-ready" : ""}">${hasMp3("vocab_ex", v.key) ? "🎧" : "🔊"} 例句</button>` : ""}
         <button type="button" data-act="play-from" class="ap-from">▶ 連播</button>
-        <button type="button" data-act="edit">✏️ 編輯</button>
+        <button type="button" data-act="edit" class="owner-only">✏️ 編輯</button>
       </div>
       <div class="status-group">
         ${VALID_STATUSES.map((s) => {
@@ -2363,7 +2535,7 @@ function renderFlashcard(filtered) {
       <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
         <button id="flAutoSpeakBtn" type="button" class="${cfg.flashAutoSpeak ? "on" : ""}">🔊 切卡自動唸</button>
         <button id="flShuffle" type="button">🔀 隨機</button>
-        <button id="flEdit" type="button">✏️ 編輯</button>
+        <button id="flEdit" type="button" class="owner-only">✏️ 編輯</button>
       </div>
     </div>
     <div class="flash-wrap">
@@ -2477,7 +2649,7 @@ function renderGrammar() {
   $("btnGExpandAll").textContent = ui.gOpenAll ? "全部收合" : "展開全部";
 
   if (db.grammar.length === 0) {
-    $("gList").innerHTML = `<div class="empty">目前沒有文法規則。<br>請到「設定」連線 Google Sheets 同步，或按上方「＋ 新增」建立。</div>`;
+    $("gList").innerHTML = isOwnerMode() ? `<div class="empty">目前沒有文法規則。<br>請到「設定」連線 Google Sheets 同步，或按上方「＋ 新增」建立。</div>` : `<div class="empty">目前沒有文法規則。<br>請點右上角「🔄 更新」載入共享字庫，或到「設定」匯入 CSV。</div>`;
     return;
   }
   if (list.length === 0) {
@@ -2508,7 +2680,7 @@ function renderGrammar() {
         ${g.example ? `<div class="g-sec"><div class="g-label">多益範例與解析</div><div class="g-val">${esc(g.example)}</div></div>` : ""}
         <div class="v-actions" style="margin-top:10px;">
           ${engEx ? `<button type="button" data-gact="speak" class="${hasMp3("grammar_ex", g.id) ? "mp3-ready" : ""}">${hasMp3("grammar_ex", g.id) ? "🎧" : "🔊"} 朗讀英文例句</button>` : ""}
-          <button type="button" data-gact="edit">✏️ 編輯規則</button>
+          <button type="button" data-gact="edit" class="owner-only">✏️ 編輯規則</button>
         </div>
       </div>
     </div>`;
@@ -2540,6 +2712,7 @@ function renderGrammar() {
  * 網頁內直接新增／編輯：單字 Modal
  * ===================================================================== */
 function openVocabModal(mode, existing) {
+  if (!isOwnerMode()) { showToast("目前為唯讀共享模式，無法新增或編輯字庫", true); return; }
   ui.vmMode = mode;
   ui.vmOriginalKey = mode === "edit" && existing ? existing.key : "";
   ui.vmDupKey = "";
@@ -2695,6 +2868,7 @@ async function saveVocabForm() {
  * 網頁內直接新增／編輯：文法 Modal
  * ===================================================================== */
 function openGrammarModal(mode, existing) {
+  if (!isOwnerMode()) { showToast("目前為唯讀共享模式，無法新增或編輯文法", true); return; }
   ui.gmMode = mode;
   ui.gmEditId = (mode === "edit" && existing) ? existing.id : "";
   setMsg("gmMsg", "", "");
@@ -3158,6 +3332,7 @@ function handleCsvImport(files) {
           exzh: r["例句翻譯"] || "",
           batch: r["來源批次"] || ""
         }));
+        if (!isOwnerMode()) applyGuestStatusToDB();
         saveDB();
         refreshAllViews();
         showToast(`已匯入 ${db.vocab.length} 筆單字（離線預覽）`);
@@ -3207,7 +3382,22 @@ function bindEvents() {
   document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
   $("btnTopSync").addEventListener("click", () => syncAll({ silent: false }));
   $("btnTopCfg").addEventListener("click", () => switchTab("Settings"));
-  $("btnBannerGoCfg").addEventListener("click", () => switchTab("Settings"));
+  $("btnTopRefreshShared").addEventListener("click", () => loadSharedLibrary({ silent: false }));
+  $("btnRefreshShared").addEventListener("click", () => loadSharedLibrary({ silent: false }));
+  $("btnDismissSharedBanner").addEventListener("click", () => {
+    writeLS(KEYS.SHARED_BANNER_DISMISSED, true);
+    $("sharedBanner").style.display = "none";
+  });
+  $("btnResetGuestProg").addEventListener("click", () => {
+    if (!confirm("確定要把這台裝置上的紅／黃／綠熟悉度進度全部重設為「🔴 不熟」，並清空本機錯題紀錄嗎？（不會影響原作者與其他人的裝置）")) return;
+    guestStatus = {};
+    wrongLog = {};
+    saveGuestStatus();
+    saveWrong();
+    applyGuestStatusToDB();
+    refreshAllViews();
+    showToast("已重設本機進度");
+  });
 
   // Vocab controls
   $("vSearch").addEventListener("input", (e) => { ui.vQuery = e.target.value; ui.vLimit = PAGE_SIZE; renderVocab(); });
@@ -3278,6 +3468,7 @@ function bindEvents() {
 
   // Settings
   $("cfgUrl").value = cfg.url || "";
+  if (isOwnerMode()) $("ownerDetails").open = true;
   $("cfgToken").value = cfg.token || "";
   $("cfgAutoSync").checked = cfg.autoSync !== false;
   $("cfgRate").value = String(cfg.speechRate || 1.0);
@@ -3298,8 +3489,39 @@ function bindEvents() {
     renderAudioStatusUI();
   }
   $("btnSaveCfg").addEventListener("click", () => {
+    const wasOwner = isOwnerMode();
     saveCfgFromUI();
-    setMsg("cfgMsg", hasCfg() ? "已儲存設定，建議按「測試連線」確認。" : "已儲存（請填妥網址與密碼以啟用同步）。", hasCfg() ? "ok" : "");
+    if (isOwnerMode() && !wasOwner) {
+      ui.vFilter = "all";
+      loadState();
+      refreshAllViews();
+      setMsg("cfgMsg", "✅ 已啟用擁有者模式！建議按「測試連線」後執行一次「立即雙向同步」。", "ok");
+      showToast("已切換至擁有者同步模式");
+    } else if (!isOwnerMode() && wasOwner) {
+      ui.vFilter = "all";
+      loadState();
+      refreshAllViews();
+      loadSharedLibrary({ silent: true });
+      setMsg("cfgMsg", "已切回唯讀共享模式（本機進度不受影響）。", "");
+    } else {
+      setMsg("cfgMsg", hasCfg() ? "已儲存設定，建議按「測試連線」確認。" : "目前維持唯讀共享模式（一般訪客不需填寫）。", hasCfg() ? "ok" : "");
+    }
+  });
+  $("btnLogoutOwner").addEventListener("click", () => {
+    const pen = totalPendingCount();
+    const warn = pen > 0 ? `目前仍有 ${pen} 筆待同步修改尚未寫回試算表！` : "";
+    if (!confirm(`${warn}確定要登出並從這台裝置移除網址與密碼、切回唯讀共享模式嗎？`)) return;
+    cfg.url = "";
+    cfg.token = "";
+    $("cfgUrl").value = "";
+    $("cfgToken").value = "";
+    writeLS(KEYS.CFG, cfg);
+    ui.vFilter = "all";
+    loadState();
+    refreshAllViews();
+    loadSharedLibrary({ silent: true });
+    setMsg("cfgMsg", "已登出並切回唯讀共享模式。", "ok");
+    showToast("已切回唯讀共享模式");
   });
   $("btnTestConn").addEventListener("click", async () => {
     saveCfgFromUI();
@@ -3339,22 +3561,62 @@ function bindEvents() {
   });
 
   $("btnExportBackup").addEventListener("click", () => {
-    const payload = { exportedAt: new Date().toISOString(), db, statusQ, opsQ, wrongLog };
+    const owner = isOwnerMode();
+    const payload = owner
+      ? { type: "toeic_owner_backup", exportedAt: new Date().toISOString(), db, statusQ, opsQ, wrongLog }
+      : { type: "toeic_guest_progress", exportedAt: new Date().toISOString(), version: db.version, guestStatus, wrongLog };
     const text = JSON.stringify(payload, null, 2);
+    const fname = owner
+      ? `toeic_owner_backup_${new Date().toISOString().slice(0, 10)}.json`
+      : `toeic_my_progress_${new Date().toISOString().slice(0, 10)}.json`;
     try {
       const blob = new Blob([text], { type: "application/json;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `toeic_pwa_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = fname;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      showToast("已匯出備份 JSON");
+      showToast(owner ? "已匯出擁有者備份 JSON" : "已匯出我的進度 JSON");
     } catch (e) {
       $("tmTitle").textContent = "備份 JSON（請手動全選複製）";
       $("tmBody").value = text;
       $("textModal").classList.add("open");
     }
+  });
+  $("btnImportProgress").addEventListener("click", () => $("progressImportInput").click());
+  $("progressImportInput").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const obj = JSON.parse(String(reader.result || "{}"));
+        if (!obj || typeof obj !== "object" || !obj.guestStatus) {
+          throw new Error("非有效的個人進度備份檔");
+        }
+        const incoming = obj.guestStatus;
+        let cnt = 0;
+        Object.keys(incoming).forEach((k) => {
+          if (VALID_STATUSES.includes(incoming[k])) {
+            guestStatus[k] = incoming[k];
+            cnt++;
+          }
+        });
+        if (obj.wrongLog && typeof obj.wrongLog === "object") {
+          wrongLog = Object.assign({}, wrongLog, obj.wrongLog);
+          saveWrong();
+        }
+        saveGuestStatus();
+        applyGuestStatusToDB();
+        refreshAllViews();
+        showToast(`✅ 已匯入 ${cnt} 筆本機學習進度`);
+      } catch (err) {
+        showToast(`匯入失敗：${err.message || String(err)}`, true);
+      }
+    };
+    reader.readAsText(file, "UTF-8");
   });
 
   $("btnTriggerCsv").addEventListener("click", () => $("csvImportInput").click());
@@ -3364,6 +3626,15 @@ function bindEvents() {
   });
 
   $("btnClearCache").addEventListener("click", () => {
+    if (!isOwnerMode()) {
+      if (!confirm("確定要清除本機快取的共享字庫嗎？（你的紅／黃／綠進度會保留；連網後會自動重新載入字庫）")) return;
+      db = { vocab: [], grammar: [], quiz: [], version: "", vocabHash: "", grammarHash: "", syncedAt: "" };
+      try { localStorage.removeItem(KEYS.SHARED_DB); } catch (e) {}
+      refreshAllViews();
+      showToast("已清除字庫快取");
+      if (navigator.onLine) loadSharedLibrary({ silent: true });
+      return;
+    }
     const pen = totalPendingCount();
     const warn = pen > 0 ? `目前仍有 ${pen} 筆未同步項目！` : "";
     if (!confirm(`${warn}確定要清除本機資料庫快取與待送佇列嗎？（不會刪除設定網址與 Google 試算表資料）`)) return;
@@ -3443,9 +3714,11 @@ renderAudioStatusUI();
 loadAudioManifest(true);
 registerSW();
 
-// 啟動時有網路且已設定連線，背景自動比對版本並補送待同步佇列
-if (hasCfg() && navigator.onLine) {
+// 啟動自動連線：擁有者模式做雙向同步；唯讀共享模式免密碼直接抓 ./data/library.json
+if (isOwnerMode() && navigator.onLine) {
   setTimeout(() => { syncAll({ silent: true }); }, 400);
+} else if (!isOwnerMode() && navigator.onLine && location.protocol !== "file:") {
+  setTimeout(() => { loadSharedLibrary({ silent: true }); }, 100);
 }
 </script>
 </body>
