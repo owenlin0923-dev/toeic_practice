@@ -1,42 +1,24 @@
-# 多益隨身練 PWA v2（edge-tts 獨立小 MP3 版）— 快速部署指南
+# 多益隨身練 PWA v3（自動連播＋edge-tts 獨立小 MP3 版）— 快速部署指南
 
-本資料夾已升級為「方法三：edge-tts 獨立小 MP3 按需載入 ＋ 瀏覽器系統語音備援」：
-- **不需要修改 Google Sheets 或 Apps Script（`PwaApi.gs` v5 完全沿用即可）**
-- `generate_pwa_audio.py`：純 `edge-tts`（免 `pandas` / 免 `ffmpeg` / 免 `pydub`），直接讀取 `多益單字表_Vocabulary.csv` 與 `多益單字表_Grammar.csv` 產出獨立小 MP3 至 `audio/` 與索引 `audio/manifest.json`
-- `index.html`（v2）：優先播放 `./audio/*.mp3`（有 `🎧` 圖示），支援 `0.75x～1.15x` 原音高調速、離線整批預載，新增單字尚未轉檔時自動無縫退回系統語音
-- `sw.js`（v2）：`SHELL_CACHE` 與 `AUDIO_CACHE` 分離（更新介面不清掉已快取 MP3），並支援 iOS Safari 所需的 HTTP `206 Range` 回應切片
+本版保留 v2 全部功能，並新增**連續自動播放**與**閃卡切卡自動朗讀**（**不需修改 Google Sheets 或 Apps Script `PwaApi.gs` v5**）：
+- **自動連播（清單＆閃卡雙模式）**：按「`▶ 自動連播`」或卡片上的「`▶ 連播`」即可依序播放目前篩選的所有單字，提供 `單字×2→例句`（預設）、`單字→例句`、`僅連播單字` 與 `完整(含中文)` 四種模式；清單模式自動高亮並捲動（支援超過 60 筆自動擴展），閃卡模式自動翻面顯示中文與例句。
+- **單一 `<audio>` ＋ 內建靜音 WAV 接力**：避免 `setTimeout` 中斷 iOS Safari 音訊階段，並整合 **Media Session**（鎖定畫面／耳機按鍵可控制上一字、下一字、暫停）與 **Wake Lock**（保持螢幕常亮）。
+- **選配中文 MP3（`--with-zh`）**：`generate_pwa_audio.py` 支援 `--with-zh` 一併輸出 `zh_*.mp3` 與 `ez_*.mp3`（直接沿用舊版 `_tts_cache` 中文音檔，預設仍維持僅轉英文避免突然暴增檔案數）。
 
-## 步驟 1：在 Windows 產生 `audio/` 音檔資料夾
-1. 將 `generate_pwa_audio.py` 放到 `C:\Users\owenl\Downloads\voc\`（與 `多益單字表_Vocabulary.csv`、`多益單字表_Grammar.csv`、`_tts_cache` 同資料夾）。
-2. 在 `cmd` 確認 `edge-tts` 已安裝：
-   ```cmd
-   python -m pip install edge-tts
-   ```
-3. （選用）查看可用美式語音與輸出試聽檔：
-   ```cmd
-   python generate_pwa_audio.py --list-voices
-   python generate_pwa_audio.py --preview
-   ```
-4. 執行全量增量轉檔（首次約需數分鐘，之後只會重轉新增或修改過的句子；舊 `_tts_cache` 會自動秒讀）：
-   ```cmd
-   python generate_pwa_audio.py
-   ```
-   執行完會產生 `audio/`（目前約 669 支 MP3：312 單字＋312 例句＋45 文法例句，及 `audio/manifest.json`）。
+## 步驟 1：更新 `audio/`（選配：只有想要「完整含中文 MP3」才需重跑）
+- 若你已有 v2 產出的 `audio/`，**直接沿用即可**，立即可用 `單字×2→例句`、`單字→例句`、`僅連播單字` 三種全英文自動連播。
+- 若想連中文解釋與例句翻譯也用自然 `edge-tts` 聲音自動連播：
+  ```cmd
+  python generate_pwa_audio.py --with-zh
+  ```
+  *(312 單字＋312 例句＋312 中文＋312 翻譯＋45 文法，合計 1,293 支 MP3，預估約 25 MB。)*
 
-## 步驟 2：更新部署到 HTTPS 網站（勿上傳 `Code.gs`、`README.md`、`generate_pwa_audio.py`）
-將以下項目放在同一個上傳資料夾內部署：
-- `index.html`
-- `manifest.json`
-- `sw.js`
-- `icon-192.png`
-- `icon-512.png`
-- `audio/`（含全部 `*.mp3` 與 `manifest.json`）
+## 步驟 2：覆蓋部署前端至 HTTPS 空間
+將以下項目放在同一個上傳目錄覆蓋部署（**勿上傳** `Code.gs`、`README.md`、`generate_pwa_audio.py`）：
+- `index.html`、`manifest.json`、`sw.js`、`icon-192.png`、`icon-512.png`、`audio/`
 
-> - **Cloudflare Pages**：Direct Upload 直接拖拉整個資料夾覆蓋部署。
-> - **GitHub Pages**：因網頁介面單次上傳檔數有限，建議使用 Git 或 GitHub Desktop 推送整個 `audio/` 資料夾。
+> `sw.js` 已升級為 `toeic-pwa-shell-v3`，但**保留原 `toeic-pwa-audio-v1` 快取**，升級網頁介面不會清空手機原本已下載的離線 MP3。
 
-## 步驟 3：iPhone 14 Pro 與電腦驗收
-1. 連網重新開啟「多益隨身練」（可把背景 App 滑掉重開一次讓新版 `sw.js` 生效）。
-2. 切到「⚙️ 設定」→「🔊 語音朗讀設定」，確認顯示 **`✅ 已啟用 edge-tts MP3 音檔庫`**。
-3. （推薦）連著 Wi-Fi 按 **`📥 預載全部 MP3 供離線`**，下載完成後搭車／飛航模式都能直接聽自然美式發音。
-4. 單字卡與文法卡出現 **`🎧`** 代表已走 edge-tts MP3；日後在試算表新增批次時，在電腦重跑一次 `python generate_pwa_audio.py` 並推送更新的 `audio/` 即可。
+## 步驟 3：iPhone 14 Pro 體驗提醒
+- 瀏覽器安全政策規定第一次出聲必須由你手動點一下 **`▶ 自動連播`**（或閃卡模式切換按鈕），後續才會一路自動連播。
+- 如需長途通勤完全鎖屏不斷線，可同時保留 `toeic_commute_edge_tts_v4.py` 產出的合併長 MP3＋LRC 搭配音樂播放器使用。
