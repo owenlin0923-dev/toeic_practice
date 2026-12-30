@@ -1,11 +1,11 @@
 /**
- * 多益隨身練 Service Worker (v2)
+ * 多益隨身練 Service Worker (v3)
  * - SHELL_CACHE：快取 PWA 外殼（index.html / manifest / icons），更新版本時只清舊外殼
  * - AUDIO_CACHE：獨立保存 edge-tts MP3（升級介面不遺失離線音檔）
  * - 支援 iOS Safari HTML5 <audio> 必須的 HTTP 206 Range 回應切片
  * - 絕不快取 script.google.com 等跨網域 API 呼叫
  */
-const SHELL_CACHE = "toeic-pwa-shell-v2";
+const SHELL_CACHE = "toeic-pwa-shell-v3";
 const AUDIO_CACHE = "toeic-pwa-audio-v1";
 const APP_SHELL = [
   "./",

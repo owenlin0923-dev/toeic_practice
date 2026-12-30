@@ -201,6 +201,32 @@
   .prog-wrap { width: 100%; height: 7px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-top: 8px; display: none; }
   .prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #10b981); transition: width .15s; }
   .v-actions button.mp3-ready { border-color: #059669; color: #a7f3d0; }
+  .v-card.playing { border-color: #38bdf8; background: #162447; box-shadow: 0 0 0 1px rgba(56,189,248,.45); }
+  .v-actions button.ap-from { border-color: #3b82f6; color: #bfdbfe; }
+  body.has-mini-player { padding-bottom: calc(var(--nav-h) + var(--safe-bot) + 116px); }
+  body.has-mini-player .toast-bar { bottom: calc(var(--nav-h) + var(--safe-bot) + 96px); }
+  .mini-player {
+    display: none; position: fixed; left: 10px; right: 10px; max-width: 800px; margin: 0 auto;
+    bottom: calc(var(--nav-h) + var(--safe-bot) + 8px); z-index: 35;
+    background: rgba(15, 23, 42, .96);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid #38bdf8; border-radius: 16px;
+    padding: 9px 11px; box-shadow: 0 10px 30px rgba(0,0,0,.55);
+  }
+  .mini-player.open { display: block; }
+  .mp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  .mp-meta { min-width: 0; flex: 1; display: flex; align-items: center; gap: 7px; }
+  .mp-dot { width: 8px; height: 8px; border-radius: 999px; background: #38bdf8; flex-shrink: 0; }
+  .mp-dot.paused { background: #64748b; }
+  .mp-word { font-size: 14px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mp-phase { font-size: 11px; padding: 2px 6px; border-radius: 999px; background: #1e3a8a; color: #dbeafe; white-space: nowrap; flex-shrink: 0; }
+  .mp-idx { font-size: 11px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+  .mp-ctrl { display: flex; align-items: center; gap: 5px; }
+  .mp-ctrl button { padding: 6px 9px; font-size: 13px; border-radius: 10px; background: #1e293b; border: 1px solid #334155; }
+  .mp-ctrl button.mp-play { flex: 1; background: #2563eb; border-color: #60a5fa; color: #fff; font-weight: 700; }
+  .mp-ctrl button.on { background: #065f46; border-color: #34d399; color: #ecfdf5; }
+  @keyframes pulseDot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
+  .mp-dot.live { animation: pulseDot 1.3s ease-in-out infinite; }
 
   /* Bottom Navigation */
   .bottom-nav {
@@ -271,6 +297,8 @@
         <select id="vCat" class="ctrl-sel"><option value="">全部主題分類</option></select>
       </div>
       <div class="row">
+        <button id="btnAutoPlay" type="button" class="primary">▶ 自動連播</button>
+        <button id="btnAutoPlayCfg" type="button" class="ghost" title="自動連播設定">連播設定</button>
         <button id="btnHideZh" type="button">🙈 隱藏中文</button>
         <button id="btnVocabMode" type="button">🃏 閃卡模式</button>
         <span id="vCountNote" class="count-note"></span>
@@ -415,9 +443,11 @@
         <button id="btnReloadAudioManifest" type="button">🔄 重新偵測音檔</button>
       </div>
       <div class="row" style="margin-top:8px;">
+        <button id="btnSettingsApCfg" type="button">🔁 自動連播與閃卡設定</button>
         <button id="btnPrecacheAudio" type="button" class="primary">📥 預載全部 MP3 供離線</button>
         <button id="btnClearAudioCache" type="button" class="danger">清除音檔快取</button>
       </div>
+      <div id="apSummaryLine" class="hint" style="margin-top:6px;"></div>
       <div id="audioProgWrap" class="prog-wrap"><div id="audioProgBar" class="prog-bar"></div></div>
       <div id="audioMsg" class="msg-line"></div>
       <div class="hint">按需載入：單字約 6–9 KB、例句約 24–36 KB。點過的 MP3 會自動存入本機快取，下次離線也能播；新增單字尚未轉檔時會自動退回瀏覽器語音。</div>
@@ -437,6 +467,25 @@
     </div>
   </section>
 </main>
+
+<div id="miniPlayer" class="mini-player" role="region" aria-label="自動連播控制列">
+  <div class="mp-top">
+    <div class="mp-meta">
+      <span id="mpDot" class="mp-dot"></span>
+      <span id="mpWord" class="mp-word">—</span>
+      <span id="mpPhase" class="mp-phase">待命</span>
+    </div>
+    <span id="mpIdx" class="mp-idx">0 / 0</span>
+  </div>
+  <div class="mp-ctrl">
+    <button id="mpPrev" type="button" title="上一字">⏮</button>
+    <button id="mpToggle" type="button" class="mp-play">⏸ 暫停</button>
+    <button id="mpNext" type="button" title="下一字">⏭</button>
+    <button id="mpLoop" type="button" title="循環播放">🔁</button>
+    <button id="mpCfg" type="button" title="連播設定">⚙️</button>
+    <button id="mpClose" type="button" title="停止並關閉">✕</button>
+  </div>
+</div>
 
 <nav class="bottom-nav">
   <button class="nav-btn on" data-tab="Vocab"><span class="ico">📘</span><span>單字</span></button>
@@ -571,6 +620,55 @@
   </div>
 </div>
 
+<!-- Auto-Play Settings Modal -->
+<div id="autoPlayModal" class="modal-bg">
+  <div class="modal">
+    <h3>🔁 自動連播與閃卡朗讀設定</h3>
+    <div class="field">
+      <label for="apModeSel">連播順序</label>
+      <select id="apModeSel">
+        <option value="w2_ex">單字 ×2 → 回想停頓 → 例句（推薦背誦）</option>
+        <option value="w_ex">單字 ×1 → 例句（快速複習）</option>
+        <option value="w_only">僅連播單字（通勤衝刺聽音）</option>
+        <option value="w_zh_ex">完整版：單字 ×2 → 中文 → 例句 → 翻譯</option>
+      </select>
+      <div class="hint">若選「完整版」，建議搭配 <code>generate_pwa_audio.py --with-zh</code> 轉出中文 MP3；尚未轉出時預設自動略過中文步驟，避免突然跳出系統機械音。</div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="apGapSel">回想／換字停頓間隔</label>
+        <select id="apGapSel">
+          <option value="0.8">0.8 秒（緊湊）</option>
+          <option value="1.2">1.2 秒</option>
+          <option value="1.5" selected>1.5 秒（標準）</option>
+          <option value="2.0">2.0 秒（充裕思考）</option>
+          <option value="3.0">3.0 秒（慢速回想）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="apRateSel">播放語速</label>
+        <select id="apRateSel">
+          <option value="0.75">0.75x</option>
+          <option value="0.9">0.9x</option>
+          <option value="1.0" selected>1.0x</option>
+          <option value="1.15">1.15x</option>
+        </select>
+      </div>
+    </div>
+    <label class="check-row"><input id="apLoopChk" type="checkbox" checked> 播完最後一個字後自動循環</label>
+    <label class="check-row"><input id="apScrollChk" type="checkbox" checked> 清單模式自動捲動並高亮目前單字</label>
+    <label class="check-row"><input id="apWakeChk" type="checkbox" checked> 連播時保持螢幕常亮（Wake Lock，視瀏覽器支援）</label>
+    <label class="check-row"><input id="apFlashAutoChk" type="checkbox" checked> 閃卡模式：切卡時自動朗讀英文單字</label>
+    <label class="check-row"><input id="apFlashExChk" type="checkbox"> 閃卡模式：翻面時自動朗讀例句</label>
+    <label class="check-row"><input id="apSysZhChk" type="checkbox"> 完整版缺中文 MP3 時改用系統中文朗讀</label>
+    <div class="hint" style="margin-top:8px;">iPhone 鎖定畫面提示：首次播放必須先手動點一次「▶ 自動連播」。本版已改用單一音訊元件與內建靜音 WAV 接力並整合鎖屏媒體列，盡量維持背景連播；若長途通勤仍遇 iOS 省電中斷，建議同時搭配 Python 腳本輸出的合併長 MP3。</div>
+    <div class="modal-actions">
+      <button id="apCfgClose" type="button">關閉</button>
+      <button id="apCfgSave" type="button" class="primary">儲存設定</button>
+    </div>
+  </div>
+</div>
+
 <!-- Queue / Text Modal -->
 <div id="textModal" class="modal-bg">
   <div class="modal">
@@ -622,7 +720,35 @@ const AUDIO_CACHE_NAME = "toeic-pwa-audio-v1";
 /* =====================================================================
  * 狀態管理
  * ===================================================================== */
-let cfg = { url: "", token: "", autoSync: true, speechRate: 1.0, speechVoice: "", audioMode: "mp3_first" };
+let cfg = {
+  url: "",
+  token: "",
+  autoSync: true,
+  speechRate: 1.0,
+  speechVoice: "",
+  audioMode: "mp3_first",
+  autoPlayMode: "w2_ex",
+  autoPlayGapSec: 1.5,
+  autoPlayLoop: true,
+  autoPlayScroll: true,
+  autoPlayWakeLock: true,
+  autoPlaySysZhFallback: false,
+  flashAutoSpeak: true,
+  flashAutoSpeakEx: false
+};
+let silentWavCache = {};
+let ap = {
+  active: false,
+  paused: false,
+  keys: [],
+  idx: 0,
+  steps: [],
+  stepIdx: 0,
+  runId: 0,
+  fallbackTimer: null,
+  consecutiveErrs: 0,
+  wakeLock: null
+};
 let audioManifest = null;
 let mp3Player = null;
 let audioPlaySeq = 0;
@@ -863,6 +989,14 @@ function getAudioEntryUrl(kind, refKey) {
     const v = audioManifest.vocab && audioManifest.vocab[refKey];
     return (v && v.ex) ? `./audio/${v.ex}${v.eh ? "?v=" + encodeURIComponent(v.eh) : ""}` : "";
   }
+  if (kind === "vocab_zh") {
+    const v = audioManifest.vocab && audioManifest.vocab[refKey];
+    return (v && v.zh) ? `./audio/${v.zh}${v.zhh ? "?v=" + encodeURIComponent(v.zhh) : ""}` : "";
+  }
+  if (kind === "vocab_ez") {
+    const v = audioManifest.vocab && audioManifest.vocab[refKey];
+    return (v && v.ez) ? `./audio/${v.ez}${v.ezh ? "?v=" + encodeURIComponent(v.ezh) : ""}` : "";
+  }
   if (kind === "grammar_ex") {
     const g = audioManifest.grammar && audioManifest.grammar[refKey];
     return (g && g.ex) ? `./audio/${g.ex}${g.eh ? "?v=" + encodeURIComponent(g.eh) : ""}` : "";
@@ -876,6 +1010,9 @@ function hasMp3(kind, refKey) {
 
 function playAudio(kind, refKey, fallbackText, opts) {
   opts = opts || {};
+  if (!opts.internal && ap.active && !ap.paused) {
+    pauseAutoPlay(true);
+  }
   const seq = ++audioPlaySeq;
   const text = String(fallbackText || "").trim();
   const url = getAudioEntryUrl(kind, refKey);
@@ -932,6 +1069,8 @@ function collectAllManifestUrls() {
     const e = vMap[k];
     if (e && e.w) urls.push(`./audio/${e.w}${e.wh ? "?v=" + encodeURIComponent(e.wh) : ""}`);
     if (e && e.ex) urls.push(`./audio/${e.ex}${e.eh ? "?v=" + encodeURIComponent(e.eh) : ""}`);
+    if (e && e.zh) urls.push(`./audio/${e.zh}${e.zhh ? "?v=" + encodeURIComponent(e.zhh) : ""}`);
+    if (e && e.ez) urls.push(`./audio/${e.ez}${e.ezh ? "?v=" + encodeURIComponent(e.ezh) : ""}`);
   });
   const gMap = audioManifest.grammar || {};
   Object.keys(gMap).forEach((k) => {
@@ -967,19 +1106,22 @@ async function renderAudioStatusUI() {
     return;
   }
   if (!audioManifest) {
-    box.innerHTML = "<strong>尚未偵測到 edge-tts 音檔庫</strong>（找不到 <code>./audio/manifest.json</code>），目前自動退回瀏覽器系統語音。<br>請在電腦執行 <code>generate_pwa_audio_v3.py</code> 並上傳 <code>audio/</code> 資料夾。";
+    box.innerHTML = "<strong>尚未偵測到 edge-tts 音檔庫</strong>（找不到 <code>./audio/manifest.json</code>），目前自動退回瀏覽器系統語音。<br>請在電腦執行 <code>generate_pwa_audio.py</code> 並上傳 <code>audio/</code> 資料夾。";
     return;
   }
   const c = audioManifest.counts || {};
   const vw = c.vocabWord != null ? c.vocabWord : Object.values(audioManifest.vocab || {}).filter((x) => x && x.w).length;
   const ve = c.vocabExample != null ? c.vocabExample : Object.values(audioManifest.vocab || {}).filter((x) => x && x.ex).length;
+  const vz = c.vocabZh != null ? c.vocabZh : Object.values(audioManifest.vocab || {}).filter((x) => x && x.zh).length;
+  const vez = c.vocabExZh != null ? c.vocabExZh : Object.values(audioManifest.vocab || {}).filter((x) => x && x.ez).length;
   const ge = c.grammarExample != null ? c.grammarExample : Object.values(audioManifest.grammar || {}).filter((x) => x && x.ex).length;
   const voiceStr = audioManifest.exVoice && audioManifest.exVoice !== audioManifest.voice
     ? `${audioManifest.voice} / ${audioManifest.exVoice}`
     : (audioManifest.voice || "en-US");
+  const zhInfo = (vz || vez) ? `、中文 ${vz}、翻譯 ${vez}` : "";
   const cc = await getAudioCacheCount();
   box.innerHTML = `<strong>✅ 已啟用 edge-tts MP3 音檔庫</strong>（版本 <code>${esc(audioManifest.version || "—")}</code>）<br>` +
-    `語音：${esc(voiceStr)} ｜ 單字 ${vw}、例句 ${ve}、文法 ${ge}<br>` +
+    `語音：${esc(voiceStr)} ｜ 單字 ${vw}、例句 ${ve}${zhInfo}、文法 ${ge}<br>` +
     `本機離線快取：<strong>${cc.cached} / ${cc.total}</strong> 支 MP3`;
 }
 
@@ -1127,6 +1269,587 @@ async function clearAudioCache() {
   } catch (e) {
     setMsg("audioMsg", `清除失敗：${e.message || String(e)}`, "err");
   }
+}
+
+
+/* =====================================================================
+ * 連續自動播放引擎（單一 <audio> + 靜音 PCM WAV 接力 + Media Session + Wake Lock）
+ * ===================================================================== */
+function getSilentWavUrl(ms) {
+  const durMs = Math.max(200, Math.min(5000, Math.round(ms || 500)));
+  if (silentWavCache[durMs]) return silentWavCache[durMs];
+  const sr = 8000;
+  const nSamples = Math.round(sr * durMs / 1000);
+  const dataBytes = nSamples * 2; // 16-bit mono signed PCM (0 = pure silence)
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const dv = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, "RIFF");
+  dv.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true);          // PCM
+  dv.setUint16(22, 1, true);          // mono
+  dv.setUint32(24, sr, true);         // sample rate
+  dv.setUint32(28, sr * 2, true);     // byte rate
+  dv.setUint16(32, 2, true);          // block align
+  dv.setUint16(34, 16, true);         // bits per sample
+  writeStr(36, "data");
+  dv.setUint32(40, dataBytes, true);
+  const url = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  silentWavCache[durMs] = url;
+  return url;
+}
+
+const AP_MODE_LABELS = {
+  w2_ex: "單字×2→例句",
+  w_ex: "單字→例句",
+  w_only: "僅連播單字",
+  w_zh_ex: "完整(含中文)"
+};
+
+function updateApSummaryLine() {
+  const el = $("apSummaryLine");
+  if (!el) return;
+  el.textContent = `目前連播：${AP_MODE_LABELS[cfg.autoPlayMode] || cfg.autoPlayMode} ｜ 停頓 ${cfg.autoPlayGapSec}s ｜ 循環：${cfg.autoPlayLoop ? "開" : "關"} ｜ 閃卡切卡自動唸：${cfg.flashAutoSpeak ? "開" : "關"}`;
+}
+
+async function requestWakeLock() {
+  if (!cfg.autoPlayWakeLock || !("wakeLock" in navigator) || ap.wakeLock) return;
+  if (document.visibilityState !== "visible") return;
+  try {
+    ap.wakeLock = await navigator.wakeLock.request("screen");
+    ap.wakeLock.addEventListener("release", () => { ap.wakeLock = null; });
+  } catch (e) {
+    ap.wakeLock = null;
+  }
+}
+
+function releaseWakeLock() {
+  if (ap.wakeLock) {
+    try { ap.wakeLock.release(); } catch (e) {}
+    ap.wakeLock = null;
+  }
+}
+
+function updateMediaSession(item) {
+  if (!("mediaSession" in navigator) || !item) return;
+  try {
+    const abs192 = new URL("./icon-192.png", location.href).href;
+    const abs512 = new URL("./icon-512.png", location.href).href;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: item.word,
+      artist: [item.pos, item.zh].filter(Boolean).join(" ・ "),
+      album: "多益隨身練",
+      artwork: [
+        { src: abs192, sizes: "192x192", type: "image/png" },
+        { src: abs512, sizes: "512x512", type: "image/png" }
+      ]
+    });
+    navigator.mediaSession.playbackState = (ap.active && !ap.paused) ? "playing" : "paused";
+  } catch (e) {}
+}
+
+function bindMediaSessionHandlers() {
+  if (!("mediaSession" in navigator)) return;
+  const safeSet = (act, fn) => { try { navigator.mediaSession.setActionHandler(act, fn); } catch (e) {} };
+  safeSet("play", () => { if (ap.active) resumeAutoPlay(); else startAutoPlay(); });
+  safeSet("pause", () => pauseAutoPlay());
+  safeSet("previoustrack", () => autoPlayJump(-1));
+  safeSet("nexttrack", () => autoPlayJump(1));
+  safeSet("stop", () => stopAutoPlay());
+}
+
+function clearApTimer() {
+  if (ap.fallbackTimer) {
+    clearTimeout(ap.fallbackTimer);
+    ap.fallbackTimer = null;
+  }
+}
+
+function buildAutoStepsForItem(item) {
+  const gapMs = Math.max(500, Math.round(Number(cfg.autoPlayGapSec || 1.5) * 1000));
+  const mode = cfg.autoPlayMode || "w2_ex";
+  const cue = SPOKEN_CUES[item.key] || item.word;
+  const baseRate = Number(cfg.speechRate || 1.0);
+  const slowRate = Math.max(0.7, Math.round(baseRate * 0.88 * 100) / 100);
+  const steps = [];
+
+  const pushMp3OrSpeak = (label, kind, text, lang, rate, flipOnStart) => {
+    const url = getAudioEntryUrl(kind, item.key);
+    if (!url && lang === "zh-TW" && !cfg.autoPlaySysZhFallback) return false;
+    steps.push({ type: "clip", label, url, text, lang, rate, flipOnStart: Boolean(flipOnStart) });
+    return true;
+  };
+  const pushGap = (ms, label) => {
+    steps.push({ type: "gap", label: label || "停頓…", ms });
+  };
+
+  if (mode === "w_only") {
+    pushMp3OrSpeak("單字", "vocab_w", cue, "en-US", baseRate, false);
+    pushGap(gapMs, "下一字…");
+  } else if (mode === "w_ex") {
+    pushMp3OrSpeak("單字", "vocab_w", cue, "en-US", baseRate, false);
+    if (item.ex) {
+      pushGap(650, "準備例句…");
+      pushMp3OrSpeak("例句", "vocab_ex", item.ex, "en-US", baseRate, true);
+    }
+    pushGap(gapMs, "下一字…");
+  } else if (mode === "w_zh_ex") {
+    pushMp3OrSpeak("單字(1)", "vocab_w", cue, "en-US", baseRate, false);
+    pushGap(650, "再聽一次…");
+    pushMp3OrSpeak("單字(2)", "vocab_w", cue, "en-US", slowRate, false);
+    pushGap(gapMs, "回想…");
+    if (item.zh) {
+      const added = pushMp3OrSpeak("中文", "vocab_zh", item.zh, "zh-TW", baseRate, true);
+      if (added) pushGap(600, "準備例句…");
+    }
+    if (item.ex) {
+      pushMp3OrSpeak("例句", "vocab_ex", item.ex, "en-US", baseRate, true);
+      if (item.exzh) {
+        const addedEz = pushMp3OrSpeak("翻譯", "vocab_ez", item.exzh, "zh-TW", baseRate, true);
+        if (addedEz) pushGap(1100, "下一字…");
+        else pushGap(1100, "下一字…");
+      } else {
+        pushGap(1100, "下一字…");
+      }
+    }
+  } else {
+    // default w2_ex
+    pushMp3OrSpeak("單字(1)", "vocab_w", cue, "en-US", baseRate, false);
+    pushGap(650, "再聽一次…");
+    pushMp3OrSpeak("單字(2)", "vocab_w", cue, "en-US", slowRate, false);
+    if (item.ex) {
+      pushGap(gapMs, "回想…");
+      pushMp3OrSpeak("例句", "vocab_ex", item.ex, "en-US", baseRate, true);
+      pushGap(1100, "下一字…");
+    } else {
+      pushGap(gapMs, "下一字…");
+    }
+  }
+  return steps;
+}
+
+function getCurrentApItem() {
+  if (!ap.keys.length || ap.idx < 0 || ap.idx >= ap.keys.length) return null;
+  const k = ap.keys[ap.idx];
+  return db.vocab.find((v) => v.key === k) || null;
+}
+
+function prefetchNextApClips() {
+  if (!navigator.onLine || cfg.audioMode === "system" || !audioManifest) return;
+  const urls = [];
+  for (let i = ap.stepIdx + 1; i < ap.steps.length; i++) {
+    if (ap.steps[i].url) { urls.push(ap.steps[i].url); if (urls.length >= 2) break; }
+  }
+  if (urls.length < 2 && ap.keys.length > 1) {
+    const nextIdx = (ap.idx + 1) % ap.keys.length;
+    const nextItem = db.vocab.find((v) => v.key === ap.keys[nextIdx]);
+    if (nextItem) {
+      const nu = getAudioEntryUrl("vocab_w", nextItem.key);
+      if (nu) urls.push(nu);
+    }
+  }
+  urls.forEach((u) => {
+    fetch(u, { method: "GET" }).catch(() => {});
+  });
+}
+
+function updateMiniPlayerUI(phaseLabel) {
+  const bar = $("miniPlayer");
+  const topBtn = $("btnAutoPlay");
+  if (!bar) return;
+
+  if (!ap.active) {
+    bar.classList.remove("open");
+    document.body.classList.remove("has-mini-player");
+    if (topBtn) {
+      topBtn.textContent = "▶ 自動連播";
+      topBtn.classList.remove("warn-btn");
+      topBtn.classList.add("primary");
+    }
+    return;
+  }
+
+  bar.classList.add("open");
+  document.body.classList.add("has-mini-player");
+  const item = getCurrentApItem();
+  $("mpWord").textContent = item ? `${item.word} ${item.pos ? "(" + item.pos + ")" : ""}`.trim() : "—";
+  $("mpPhase").textContent = phaseLabel || (ap.paused ? "已暫停" : "播放中");
+  $("mpIdx").textContent = `${ap.idx + 1} / ${ap.keys.length}`;
+  $("mpToggle").textContent = ap.paused ? "▶ 繼續" : "⏸ 暫停";
+  $("mpLoop").classList.toggle("on", Boolean(cfg.autoPlayLoop));
+  const dot = $("mpDot");
+  dot.classList.toggle("live", !ap.paused);
+  dot.classList.toggle("paused", ap.paused);
+
+  if (topBtn) {
+    topBtn.textContent = ap.paused ? "▶ 繼續連播" : "⏸ 連播中";
+    topBtn.classList.toggle("warn-btn", !ap.paused);
+    topBtn.classList.toggle("primary", ap.paused);
+  }
+}
+
+function syncViewToActiveApItem(shouldFlip, scrollIfList) {
+  const item = getCurrentApItem();
+  if (!item) return;
+
+  // 清單模式：高亮目前卡片，必要時自動擴展顯示筆數並捲動至中央
+  if (ui.vocabMode === "list") {
+    const filtered = getFilteredVocab();
+    const domIdx = filtered.findIndex((v) => v.key === item.key);
+    if (domIdx >= 0 && domIdx >= ui.vLimit) {
+      ui.vLimit = domIdx + PAGE_SIZE;
+      renderVocab();
+    } else {
+      $("vList").querySelectorAll(".v-card").forEach((el) => {
+        el.classList.toggle("playing", el.dataset.key === item.key);
+      });
+    }
+    if (scrollIfList && cfg.autoPlayScroll && ui.tab === "Vocab") {
+      const targetEl = Array.from($("vList").querySelectorAll(".v-card")).find((el) => el.dataset.key === item.key);
+      if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  } else if (ui.vocabMode === "flash") {
+    const fIdx = ui.flashList.indexOf(item.key);
+    let changed = false;
+    if (fIdx >= 0 && ui.flashIdx !== fIdx) {
+      ui.flashIdx = fIdx;
+      changed = true;
+    }
+    if (shouldFlip !== undefined && ui.flashFlipped !== shouldFlip) {
+      ui.flashFlipped = shouldFlip;
+      changed = true;
+    }
+    if (changed && ui.tab === "Vocab") {
+      renderFlashcard(getFilteredVocab());
+    }
+  }
+}
+
+function advanceApStep(runId) {
+  if (runId !== ap.runId || !ap.active || ap.paused) return;
+  ap.stepIdx++;
+  if (ap.stepIdx >= ap.steps.length) {
+    // 移至下一個單字
+    if (ap.idx + 1 < ap.keys.length) {
+      ap.idx++;
+    } else if (cfg.autoPlayLoop && ap.keys.length > 0) {
+      ap.idx = 0;
+    } else {
+      showToast("🎉 已完成本輪自動連播");
+      stopAutoPlay();
+      return;
+    }
+    ap.steps = [];
+    ap.stepIdx = 0;
+  }
+  playCurrentApStep();
+}
+
+function playStepViaSpeech(step, runId) {
+  if (!("speechSynthesis" in window)) {
+    ap.consecutiveErrs++;
+    if (ap.consecutiveErrs >= 6) {
+      pauseAutoPlay();
+      showToast("無法播放音檔或系統語音，已暫停連播", true);
+      return;
+    }
+    ap.fallbackTimer = setTimeout(() => advanceApStep(runId), 400);
+    return;
+  }
+  try {
+    speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(step.text);
+    const targetLang = step.lang || "en-US";
+    utt.lang = targetLang;
+    utt.rate = Number(step.rate || cfg.speechRate || 1.0);
+    const voices = speechSynthesis.getVoices();
+    let chosen = null;
+    if (targetLang === "en-US" && cfg.speechVoice) {
+      chosen = voices.find((v) => v.name === cfg.speechVoice);
+    }
+    if (!chosen) {
+      const langRe = targetLang === "zh-TW" ? /^zh(-|_)(TW|Hant)/i : /^en(-|_)US/i;
+      chosen = voices.find((v) => langRe.test(v.lang)) ||
+               voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2)));
+    }
+    if (chosen) utt.voice = chosen;
+
+    let done = false;
+    const finish = () => {
+      if (done || runId !== ap.runId) return;
+      done = true;
+      clearApTimer();
+      ap.consecutiveErrs = 0;
+      advanceApStep(runId);
+    };
+    utt.onend = finish;
+    utt.onerror = finish;
+    // 防護：部分 iOS 版本 speechSynthesis.onend 偶爾漏觸發
+    const safetyMs = Math.max(3500, Math.min(20000, step.text.length * (targetLang === "zh-TW" ? 320 : 120) + 2500));
+    ap.fallbackTimer = setTimeout(finish, safetyMs);
+    speechSynthesis.speak(utt);
+  } catch (e) {
+    ap.fallbackTimer = setTimeout(() => advanceApStep(runId), 500);
+  }
+}
+
+function playCurrentApStep() {
+  if (!ap.active || ap.paused) return;
+  clearApTimer();
+  const item = getCurrentApItem();
+  if (!item) {
+    if (ap.keys.length <= 1) { stopAutoPlay(); return; }
+    ap.keys.splice(ap.idx, 1);
+    if (ap.idx >= ap.keys.length) ap.idx = 0;
+    ap.steps = [];
+    ap.stepIdx = 0;
+    playCurrentApStep();
+    return;
+  }
+
+  if (!ap.steps.length) {
+    ap.steps = buildAutoStepsForItem(item);
+    ap.stepIdx = 0;
+    updateMediaSession(item);
+    syncViewToActiveApItem(false, true);
+  }
+
+  const step = ap.steps[ap.stepIdx];
+  if (!step) {
+    advanceApStep(ap.runId);
+    return;
+  }
+
+  const runId = ++ap.runId;
+  if (step.type === "clip" && ui.vocabMode === "flash") {
+    syncViewToActiveApItem(step.flipOnStart, false);
+  } else if (step.type === "clip" && step.label.startsWith("單字(1)")) {
+    syncViewToActiveApItem(false, true);
+  }
+  updateMiniPlayerUI(step.label);
+
+  const player = getMp3Player();
+  const useSilentGap = (step.type === "gap");
+
+  if (useSilentGap) {
+    // 使用單一 <audio> 播內建靜音 WAV，避免 setTimeout 斷掉 iOS Safari 背景音訊階段
+    if (cfg.audioMode !== "system" && audioManifest) {
+      const silUrl = getSilentWavUrl(step.ms);
+      player.onended = () => advanceApStep(runId);
+      player.onerror = () => {
+        if (runId !== ap.runId) return;
+        ap.fallbackTimer = setTimeout(() => advanceApStep(runId), step.ms);
+      };
+      try {
+        player.src = silUrl;
+        player.dataset.currentUrl = silUrl;
+        player.playbackRate = 1.0;
+        const p = player.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            if (runId !== ap.runId) return;
+            ap.fallbackTimer = setTimeout(() => advanceApStep(runId), step.ms);
+          });
+        }
+      } catch (e) {
+        ap.fallbackTimer = setTimeout(() => advanceApStep(runId), step.ms);
+      }
+    } else {
+      ap.fallbackTimer = setTimeout(() => advanceApStep(runId), step.ms);
+    }
+    return;
+  }
+
+  // clip step
+  if (step.url) {
+    prefetchNextApClips();
+    if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+    const playRate = Number(step.rate || cfg.speechRate || 1.0);
+    let fellBack = false;
+    const onFail = () => {
+      if (fellBack || runId !== ap.runId || !ap.active || ap.paused) return;
+      fellBack = true;
+      playStepViaSpeech(step, runId);
+    };
+    player.onended = () => {
+      if (runId !== ap.runId) return;
+      ap.consecutiveErrs = 0;
+      advanceApStep(runId);
+    };
+    player.onerror = onFail;
+    try {
+      const absUrl = new URL(step.url, location.href).href;
+      if (player.dataset.currentUrl !== absUrl) {
+        player.src = step.url;
+        player.dataset.currentUrl = absUrl;
+      } else {
+        player.currentTime = 0;
+      }
+      player.playbackRate = playRate;
+      if ("preservesPitch" in player) player.preservesPitch = true;
+      if ("webkitPreservesPitch" in player) player.webkitPreservesPitch = true;
+      // 同步呼叫 play() 並在 loadedmetadata 再確認一次倍速（避免部分瀏覽器換 src 重設為 1.0）
+      player.onloadedmetadata = () => {
+        if (runId === ap.runId) {
+          player.playbackRate = playRate;
+          if ("preservesPitch" in player) player.preservesPitch = true;
+          if ("webkitPreservesPitch" in player) player.webkitPreservesPitch = true;
+        }
+      };
+      const p = player.play();
+      if (p && typeof p.catch === "function") {
+        p.catch((err) => {
+          if (err && err.name === "NotAllowedError") {
+            pauseAutoPlay();
+            showToast("瀏覽器擋下自動播放，請點「▶ 繼續」再開始", true);
+            return;
+          }
+          onFail();
+        });
+      }
+    } catch (e) {
+      onFail();
+    }
+  } else {
+    playStepViaSpeech(step, runId);
+  }
+}
+
+function startAutoPlay(startKey) {
+  const filtered = getFilteredVocab();
+  if (!filtered.length) {
+    showToast("目前篩選條件沒有可播放的單字", true);
+    return;
+  }
+  const keys = (ui.vocabMode === "flash" && ui.flashList.length === filtered.length)
+    ? ui.flashList.slice()
+    : filtered.map((v) => v.key);
+  let idx = 0;
+  if (startKey) {
+    const found = keys.indexOf(startKey);
+    if (found >= 0) idx = found;
+  } else if (ui.vocabMode === "flash" && ui.flashIdx >= 0 && ui.flashIdx < keys.length) {
+    idx = ui.flashIdx;
+  }
+
+  ap.active = true;
+  ap.paused = false;
+  ap.keys = keys;
+  ap.idx = idx;
+  ap.steps = [];
+  ap.stepIdx = 0;
+  ap.consecutiveErrs = 0;
+  bindMediaSessionHandlers();
+  requestWakeLock();
+  if (cfg.autoPlayMode === "w_zh_ex" && !cfg.autoPlaySysZhFallback) {
+    const firstHasZh = audioManifest && audioManifest.vocab && audioManifest.vocab[keys[idx]] && audioManifest.vocab[keys[idx]].zh;
+    if (!firstHasZh) {
+      showToast("尚未轉出中文 MP3，本次將自動略過中文步驟（可用 --with-zh 補轉）");
+    }
+  }
+  playCurrentApStep();
+}
+
+function pauseAutoPlay(keepUiQuiet) {
+  if (!ap.active || ap.paused) return;
+  ap.paused = true;
+  ap.runId++;
+  clearApTimer();
+  if (mp3Player) { try { mp3Player.pause(); mp3Player.onended = null; mp3Player.onerror = null; } catch (e) {} }
+  if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+  releaseWakeLock();
+  if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "paused"; } catch (e) {} }
+  if (!keepUiQuiet) updateMiniPlayerUI("已暫停");
+  else updateMiniPlayerUI("已暫停");
+}
+
+function resumeAutoPlay() {
+  if (!ap.active) { startAutoPlay(); return; }
+  ap.paused = false;
+  ap.consecutiveErrs = 0;
+  requestWakeLock();
+  playCurrentApStep();
+}
+
+function toggleAutoPlay() {
+  if (!ap.active) startAutoPlay();
+  else if (ap.paused) resumeAutoPlay();
+  else pauseAutoPlay();
+}
+
+function stopAutoPlay() {
+  ap.active = false;
+  ap.paused = false;
+  ap.runId++;
+  ap.steps = [];
+  ap.stepIdx = 0;
+  clearApTimer();
+  if (mp3Player) { try { mp3Player.pause(); mp3Player.onended = null; mp3Player.onerror = null; } catch (e) {} }
+  if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+  releaseWakeLock();
+  if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "none"; } catch (e) {} }
+  $("vList").querySelectorAll(".v-card.playing").forEach((el) => el.classList.remove("playing"));
+  updateMiniPlayerUI();
+}
+
+function autoPlayJump(delta) {
+  if (!ap.active || !ap.keys.length) return;
+  ap.runId++;
+  clearApTimer();
+  if (mp3Player) { try { mp3Player.pause(); } catch (e) {} }
+  if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+  ap.idx = (ap.idx + delta + ap.keys.length) % ap.keys.length;
+  ap.steps = [];
+  ap.stepIdx = 0;
+  if (ap.paused) {
+    const item = getCurrentApItem();
+    syncViewToActiveApItem(false, true);
+    updateMediaSession(item);
+    updateMiniPlayerUI("已暫停");
+  } else {
+    playCurrentApStep();
+  }
+}
+
+function openAutoPlayModal() {
+  $("apModeSel").value = cfg.autoPlayMode || "w2_ex";
+  $("apGapSel").value = String(cfg.autoPlayGapSec || 1.5);
+  $("apRateSel").value = String(cfg.speechRate || 1.0);
+  $("apLoopChk").checked = cfg.autoPlayLoop !== false;
+  $("apScrollChk").checked = cfg.autoPlayScroll !== false;
+  $("apWakeChk").checked = cfg.autoPlayWakeLock !== false;
+  $("apFlashAutoChk").checked = cfg.flashAutoSpeak !== false;
+  $("apFlashExChk").checked = Boolean(cfg.flashAutoSpeakEx);
+  $("apSysZhChk").checked = Boolean(cfg.autoPlaySysZhFallback);
+  $("autoPlayModal").classList.add("open");
+}
+
+function saveAutoPlayModal() {
+  cfg.autoPlayMode = $("apModeSel").value || "w2_ex";
+  cfg.autoPlayGapSec = Number($("apGapSel").value || 1.5);
+  cfg.speechRate = Number($("apRateSel").value || 1.0);
+  cfg.autoPlayLoop = $("apLoopChk").checked;
+  cfg.autoPlayScroll = $("apScrollChk").checked;
+  cfg.autoPlayWakeLock = $("apWakeChk").checked;
+  cfg.flashAutoSpeak = $("apFlashAutoChk").checked;
+  cfg.flashAutoSpeakEx = $("apFlashExChk").checked;
+  cfg.autoPlaySysZhFallback = $("apSysZhChk").checked;
+  $("cfgRate").value = String(cfg.speechRate);
+  writeLS(KEYS.CFG, cfg);
+  updateApSummaryLine();
+  $("autoPlayModal").classList.remove("open");
+  if (ap.active) {
+    ap.steps = [];
+    ap.stepIdx = 0;
+    if (cfg.autoPlayWakeLock && !ap.paused) requestWakeLock();
+    else releaseWakeLock();
+    updateMiniPlayerUI();
+    if (!ap.paused) playCurrentApStep();
+  }
+  showToast("已儲存自動連播設定");
 }
 
 /* =====================================================================
@@ -1562,7 +2285,8 @@ function renderVocab() {
     const stCls = STATUS_CLASS[v.status] || "st-red";
     const cue = SPOKEN_CUES[v.key] || "";
     const pen = isVocabPending(v.key);
-    return `<div class="v-card ${stCls}" data-key="${esc(v.key)}">
+    const isPlayingThis = ap.active && getCurrentApItem() && getCurrentApItem().key === v.key;
+    return `<div class="v-card ${stCls} ${isPlayingThis ? "playing" : ""}" data-key="${esc(v.key)}">
       <div class="v-top">
         <div class="v-word-wrap">
           <span class="v-word">${esc(v.word)}</span>
@@ -1578,6 +2302,7 @@ function renderVocab() {
       <div class="v-actions">
         <button type="button" data-act="speak-w" class="${hasMp3("vocab_w", v.key) ? "mp3-ready" : ""}">${hasMp3("vocab_w", v.key) ? "🎧" : "🔊"} 單字</button>
         ${v.ex ? `<button type="button" data-act="speak-ex" class="${hasMp3("vocab_ex", v.key) ? "mp3-ready" : ""}">${hasMp3("vocab_ex", v.key) ? "🎧" : "🔊"} 例句</button>` : ""}
+        <button type="button" data-act="play-from" class="ap-from">▶ 連播</button>
         <button type="button" data-act="edit">✏️ 編輯</button>
       </div>
       <div class="status-group">
@@ -1602,6 +2327,7 @@ function renderVocab() {
       const act = btn.dataset.act;
       if (act === "speak-w") playAudio("vocab_w", key, SPOKEN_CUES[key] || item.word);
       else if (act === "speak-ex") playAudio("vocab_ex", key, item.ex);
+      else if (act === "play-from") startAutoPlay(key);
       else if (act === "edit") openVocabModal("edit", item);
       else if (act === "status") setVocabStatus(key, btn.dataset.st);
       else if (act === "reveal" && ui.hideZh) cardEl.classList.toggle("reveal");
@@ -1634,7 +2360,8 @@ function renderFlashcard(filtered) {
   wrap.innerHTML = `
     <div class="flash-nav">
       <span class="pill">${ui.flashIdx + 1} / ${ui.flashList.length}</span>
-      <div style="display:flex; gap:6px;">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+        <button id="flAutoSpeakBtn" type="button" class="${cfg.flashAutoSpeak ? "on" : ""}">🔊 切卡自動唸</button>
         <button id="flShuffle" type="button">🔀 隨機</button>
         <button id="flEdit" type="button">✏️ 編輯</button>
       </div>
@@ -1666,10 +2393,25 @@ function renderFlashcard(filtered) {
       </div>
     </div>`;
 
+  const autoReadCurrentFlash = (idx) => {
+    if (!cfg.flashAutoSpeak) return;
+    const nextItem = db.vocab.find((v) => v.key === ui.flashList[idx]);
+    if (nextItem) playAudio("vocab_w", nextItem.key, SPOKEN_CUES[nextItem.key] || nextItem.word);
+  };
+  $("flAutoSpeakBtn").addEventListener("click", () => {
+    cfg.flashAutoSpeak = !cfg.flashAutoSpeak;
+    writeLS(KEYS.CFG, cfg);
+    updateApSummaryLine();
+    renderFlashcard(filtered);
+    showToast(cfg.flashAutoSpeak ? "已開啟閃卡切卡自動朗讀" : "已關閉閃卡切卡自動朗讀");
+  });
   $("flCardArea").addEventListener("click", (e) => {
     if (e.target.closest("button")) return;
     ui.flashFlipped = !ui.flashFlipped;
     renderFlashcard(filtered);
+    if (ui.flashFlipped && cfg.flashAutoSpeakEx && !ap.active && item.ex) {
+      playAudio("vocab_ex", item.key, item.ex);
+    }
   });
   $("flSpeakW").addEventListener("click", () => playAudio("vocab_w", item.key, cue || item.word));
   if ($("flSpeakEx")) $("flSpeakEx").addEventListener("click", () => playAudio("vocab_ex", item.key, item.ex));
@@ -1682,25 +2424,33 @@ function renderFlashcard(filtered) {
     ui.flashIdx = 0;
     ui.flashFlipped = false;
     renderFlashcard(filtered);
+    if (ap.active) { ap.keys = ui.flashList.slice(); ap.idx = 0; ap.steps = []; ap.stepIdx = 0; if (!ap.paused) playCurrentApStep(); }
+    else autoReadCurrentFlash(0);
     showToast("已隨機排列閃卡順序");
   });
   $("flPrev").addEventListener("click", () => {
+    if (ap.active) { autoPlayJump(-1); return; }
     ui.flashIdx = (ui.flashIdx - 1 + ui.flashList.length) % ui.flashList.length;
     ui.flashFlipped = false;
     renderFlashcard(filtered);
+    autoReadCurrentFlash(ui.flashIdx);
   });
   $("flNext").addEventListener("click", () => {
+    if (ap.active) { autoPlayJump(1); return; }
     ui.flashIdx = (ui.flashIdx + 1) % ui.flashList.length;
     ui.flashFlipped = false;
     renderFlashcard(filtered);
+    autoReadCurrentFlash(ui.flashIdx);
   });
   wrap.querySelectorAll("[data-flst]").forEach((b) => {
     b.addEventListener("click", () => {
       setVocabStatus(item.key, b.dataset.flst);
       if (ui.flashList.length > 1) {
+        if (ap.active) { autoPlayJump(1); return; }
         ui.flashIdx = (ui.flashIdx + 1) % ui.flashList.length;
         ui.flashFlipped = false;
         renderFlashcard(getFilteredVocab());
+        autoReadCurrentFlash(ui.flashIdx);
       }
     });
   });
@@ -2467,12 +3217,33 @@ function bindEvents() {
     b.addEventListener("click", () => { ui.vFilter = b.dataset.vflt; ui.vLimit = PAGE_SIZE; ui.flashList = []; renderVocab(); });
   });
   $("btnHideZh").addEventListener("click", () => { ui.hideZh = !ui.hideZh; renderVocab(); });
+  $("btnAutoPlay").addEventListener("click", toggleAutoPlay);
+  $("btnAutoPlayCfg").addEventListener("click", openAutoPlayModal);
+  $("btnSettingsApCfg").addEventListener("click", openAutoPlayModal);
+  $("mpPrev").addEventListener("click", () => autoPlayJump(-1));
+  $("mpToggle").addEventListener("click", toggleAutoPlay);
+  $("mpNext").addEventListener("click", () => autoPlayJump(1));
+  $("mpLoop").addEventListener("click", () => {
+    cfg.autoPlayLoop = !cfg.autoPlayLoop;
+    writeLS(KEYS.CFG, cfg);
+    updateApSummaryLine();
+    updateMiniPlayerUI();
+  });
+  $("mpCfg").addEventListener("click", openAutoPlayModal);
+  $("mpClose").addEventListener("click", stopAutoPlay);
+  $("apCfgClose").addEventListener("click", () => $("autoPlayModal").classList.remove("open"));
+  $("apCfgSave").addEventListener("click", saveAutoPlayModal);
+
   $("btnVocabMode").addEventListener("click", () => {
     ui.vocabMode = ui.vocabMode === "list" ? "flash" : "list";
     ui.flashList = [];
     ui.flashIdx = 0;
     ui.flashFlipped = false;
     renderVocab();
+    if (ui.vocabMode === "flash" && !ap.active && cfg.flashAutoSpeak) {
+      const fList = getFilteredVocab();
+      if (fList.length) playAudio("vocab_w", fList[0].key, SPOKEN_CUES[fList[0].key] || fList[0].word);
+    }
   });
   $("btnVMore").addEventListener("click", () => { ui.vLimit += PAGE_SIZE; renderVocab(); });
   $("btnAddVocab").addEventListener("click", () => openVocabModal("create"));
@@ -2647,8 +3418,11 @@ function bindEvents() {
   });
   window.addEventListener("offline", updateHeaderStatus);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && navigator.onLine && cfg.autoSync && hasCfg() && totalPendingCount() > 0) {
-      syncAll({ silent: true });
+    if (document.visibilityState === "visible") {
+      if (ap.active && !ap.paused && cfg.autoPlayWakeLock) requestWakeLock();
+      if (navigator.onLine && cfg.autoSync && hasCfg() && totalPendingCount() > 0) {
+        syncAll({ silent: true });
+      }
     }
   });
 }
@@ -2664,6 +3438,7 @@ bindEvents();
 populateVoices();
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = populateVoices;
 refreshAllViews();
+updateApSummaryLine();
 renderAudioStatusUI();
 loadAudioManifest(true);
 registerSW();
